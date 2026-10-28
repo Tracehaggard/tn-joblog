@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161a">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="build" content="2026-10-04a">
+<meta name="build" content="2026-10-28a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Job Log">
@@ -469,6 +469,27 @@ ol.steps li{margin-bottom:9px}
   .cbot button#cOut{margin-left:0!important;order:9}
 }
 
+/* ---- tickets ---- */
+.tix{border-top:1px solid var(--line-2)}
+.tix:first-of-type{border-top:0}
+.tix-h{display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;cursor:pointer;
+  padding:14px 18px;text-align:left;font:inherit}
+.tix-h:hover{background:#fafbfc}
+.tix.hot .tix-h{box-shadow:inset 3px 0 0 var(--accent)}
+.tix.done{opacity:.55}
+.tix.done .tix-sub{text-decoration:line-through}
+.tix-main{flex:1;min-width:0}
+.tix-sub{font-weight:650;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tix-meta{font-size:12.5px;color:var(--ink-3);margin-top:3px}
+.tix-side{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.tix-who{font-size:12px;font-weight:600;color:var(--ink-2);border:1px solid var(--line);
+  border-radius:20px;padding:2px 9px}
+.tix-who.un{color:var(--ink-3);border-style:dashed}
+@media(max-width:860px){
+  .tix-h{flex-wrap:wrap}
+  .tix-side{width:100%}
+}
+
 /* ---- recurring billing ---- */
 .blrow{display:flex;align-items:center;gap:14px;padding:13px 18px;border-top:1px solid var(--line-2)}
 .blrow:first-of-type{border-top:0}
@@ -579,6 +600,7 @@ ol.steps li{margin-bottom:9px}
       <button data-v="clients"><i class="dot"></i>Clients</button>
       <button data-v="subs"><i class="dot"></i>Subscriptions</button>
       <button data-v="bills"><i class="dot"></i>Recurring</button>
+      <button data-v="tix"><i class="dot"></i>Tickets</button>
       <button data-v="find"><i class="dot"></i>History</button>
       <button data-v="notes"><i class="dot"></i>Notes</button>
       <button data-v="set"><i class="dot"></i>Settings</button>
@@ -598,6 +620,7 @@ ol.steps li{margin-bottom:9px}
     <button data-v="clients">Clients</button>
     <button data-v="subs">Subs</button>
     <button data-v="bills">Recurring</button>
+    <button data-v="tix">Tickets</button>
     <button data-v="find">Search</button>
     <button data-v="notes">Notes</button>
     <button data-v="set">Settings</button>
@@ -735,7 +758,7 @@ function uuid(){
 }
 
 const DB = {
-  s: { entries: [], clients: {}, subs: [], jobs: [], notes: [], clocks: [], person: "", url: "", key: "", weekStart: 1, round: 0, mode: "clock", rate: 0, lock: null },
+  s: { entries: [], clients: {}, subs: [], jobs: [], notes: [], clocks: [], tickets: [], person: "", url: "", key: "", weekStart: 1, round: 0, mode: "clock", rate: 0, lock: null },
 
   load(){
     try{ const r = localStorage.getItem(KEY); if(r) Object.assign(this.s, JSON.parse(r)); }catch(e){}
@@ -816,6 +839,7 @@ const DB = {
     (this.s.jobs||[]).forEach(fix);
     (this.s.notes||[]).forEach(fix);
     (this.s.clocks||[]).forEach(fix);
+    (this.s.tickets||[]).forEach(fix);
     Object.keys(this.s.clients||{}).forEach(k => {
       const c = this.s.clients[k];
       if(c && !c.id) { c.id = k; fixed++; }      /* clients are keyed by name, not uuid */
@@ -1006,6 +1030,44 @@ const DB = {
       last_billed: D.today(),
       next_due: SUB.advance(from, r.cycle || "monthly")
     }));
+  },
+
+  /* ---- tickets: submitted from the public form, worked here ---- */
+  liveTickets(){ return (this.s.tickets||[]).filter(t => !t.deleted); },
+  openTickets(){ return this.liveTickets().filter(t => t.status !== "closed"); },
+  saveTicket(t){
+    const row = Object.assign({ id: t.id || uuid(), deleted: false }, t,
+                              { updated_at: new Date().toISOString() });
+    if(!row.id) row.id = uuid();
+    const i = this.s.tickets.findIndex(x => x.id === row.id);
+    if(i >= 0) Object.assign(this.s.tickets[i], row); else this.s.tickets.push(row);
+    this.save(); Cloud.push([row], "tickets");
+    return row;
+  },
+  closeTicket(id, closed){
+    const t = this.liveTickets().find(x => x.id === id);
+    if(!t) return null;
+    return this.saveTicket(Object.assign({}, t, {
+      status: closed ? "closed" : "open",
+      closed_at: closed ? new Date().toISOString() : null
+    }));
+  },
+  removeTicket(id){
+    const t = this.liveTickets().find(x => x.id === id);
+    if(!t) return;
+    t.deleted = true; t.updated_at = new Date().toISOString();
+    this.save(); Cloud.push([t], "tickets");
+  },
+  mergeTickets(rows){
+    let n = 0;
+    const byId = new Map((this.s.tickets||[]).map(x => [x.id, x]));
+    rows.forEach(r => {
+      const cur = byId.get(r.id);
+      if(!cur){ this.s.tickets.push(r); byId.set(r.id, r); n++; }
+      else if((r.updated_at||"") > (cur.updated_at||"")){ Object.assign(cur, r); n++; }
+    });
+    if(n) this.save();
+    return n;
   },
 
   /* ---- notes: shared reference anyone can add to ---- */
@@ -1253,6 +1315,18 @@ const Cloud = {
         }))); })
         .catch(()=>{});
 
+      /* support tickets */
+      this.go(this.q("tickets", full), { headers: this.head() })
+        .then(res => res.ok ? res.json() : [])
+        .then(ts => { Cloud.mark("tickets", ts); return DB.mergeTickets(ts.map(t => ({
+          id:t.id, company:t.company||"", contact:t.contact||"", email:t.email||"", phone:t.phone||"",
+          subject:t.subject||"", body:t.body||"", urgency:t.urgency||"normal",
+          status:t.status||"open", assigned:t.assigned||"", note:t.note||"", source:t.source||"web",
+          created_at:t.created_at||"", closed_at:t.closed_at||null,
+          updated_at:t.updated_at||"", deleted:!!t.deleted
+        }))); })
+        .catch(()=>{});
+
       /* shared notes */
       this.go(this.q("notes", full), { headers: this.head() })
         .then(res => res.ok ? res.json() : [])
@@ -1324,6 +1398,12 @@ const Cloud = {
       job_date:this.dt(r.job_date), start_time:r.start_time||"",
       miles_start:(r.miles_start===""||r.miles_start==null)?null:this.num(r.miles_start,null),
       rate:this.num(r.rate,0), billed:r.billed||"unbilled", active:r.active!==false,
+      updated_at:r.updated_at||now, deleted:!!r.deleted };
+    if(table === "tickets") return {
+      id:r.id, company:r.company||"", contact:r.contact||"", email:r.email||"", phone:r.phone||"",
+      subject:r.subject||"", body:r.body||"", urgency:r.urgency||"normal",
+      status:r.status||"open", assigned:r.assigned||"", note:r.note||"", source:r.source||"web",
+      created_at:r.created_at||now, closed_at:r.closed_at||null,
       updated_at:r.updated_at||now, deleted:!!r.deleted };
     if(table === "notes") return {
       id:r.id, title:r.title||"", body:r.body||"", pinned:!!r.pinned, author:r.author||"",
@@ -1469,8 +1549,9 @@ const Cloud = {
     const d = await this.push(DB.s.jobs, "jobs");
     const e = await this.push(DB.s.notes, "notes");
     const f = await this.push(DB.s.clocks, "clocks");
-    if(a && b && c && d && e && f){ this.clearAlarm(); try{ localStorage.removeItem("tnit.pending"); }catch(e){} }
-    return a && b && c && d && e && f;
+    const g = await this.push(DB.s.tickets, "tickets");
+    if(a && b && c && d && e && f && g){ this.clearAlarm(); try{ localStorage.removeItem("tnit.pending"); }catch(e){} }
+    return a && b && c && d && e && f && g;
   },
   async test(url, key){
     const r = await fetch(url.replace(/\/+$/,"")+"/rest/v1/entries?select=id&limit=1", {
@@ -1974,6 +2055,7 @@ const UI = {
     if(this.view==="clients"){ this.vClients(v); }
     if(this.view==="subs")   { this.vSubs(v); }
     if(this.view==="find") { this.head("History","Every job, searchable."); v.innerHTML = this.vFind(); this.wireFind(); }
+    if(this.view==="tix"){ this.vTix(v); }
     if(this.view==="bills"){ this.vBills(v); }
     if(this.view==="sched"){ this.vSched(v); }
     if(this.view==="notes"){ this.vNotes(v); }
@@ -2209,6 +2291,205 @@ const UI = {
       this.render();
     };
     setTimeout(()=>{ const c=$("k-client"); if(c) c.focus(); }, 60);
+  },
+
+  /* ---------- TICKETS ---------- */
+  tixFilter: "open",
+  tixOpen: null,
+
+  vTix(v){
+    const all = DB.liveTickets();
+    const open = all.filter(t => t.status !== "closed");
+    const urgent = open.filter(t => t.urgency === "urgent");
+    const mine = open.filter(t => (t.assigned||"").trim().toLowerCase() === (DB.s.person||"").trim().toLowerCase() && t.assigned);
+    const unassigned = open.filter(t => !(t.assigned||"").trim());
+
+    this.head("Tickets",
+      open.length ? open.length + " open" + (urgent.length ? " · " + urgent.length + " urgent" : "")
+                  : "Nothing open — all caught up",
+      `<button class="btn" id="tixLink">Copy Form Link</button>
+       <button class="btn dark" id="tixNew">+ Log a Call</button>`);
+
+    let list = all.slice();
+    if(this.tixFilter === "open")   list = list.filter(t => t.status !== "closed");
+    if(this.tixFilter === "urgent") list = list.filter(t => t.status !== "closed" && t.urgency === "urgent");
+    if(this.tixFilter === "mine")   list = list.filter(t => t.status !== "closed" && (t.assigned||"").trim().toLowerCase() === (DB.s.person||"").trim().toLowerCase() && t.assigned);
+    if(this.tixFilter === "closed") list = list.filter(t => t.status === "closed");
+    const rank = { urgent:0, normal:1, low:2 };
+    list.sort((a,b)=> (rank[a.urgency]??1) - (rank[b.urgency]??1)
+                   || (b.created_at||"").localeCompare(a.created_at||""));
+
+    const when = iso => {
+      if(!iso) return "";
+      const d = new Date(iso), now = new Date();
+      const mins = Math.round((now - d) / 60000);
+      if(mins < 60) return mins <= 1 ? "just now" : mins + " min ago";
+      const hrs = Math.round(mins/60);
+      if(hrs < 24) return hrs + "h ago";
+      const days = Math.round(hrs/24);
+      if(days < 7) return days + "d ago";
+      return d.toLocaleDateString(undefined,{month:"short",day:"numeric"});
+    };
+
+    const row = t => {
+      const closed = t.status === "closed";
+      return `
+      <div class="tix${closed?" done":""}${t.urgency==="urgent"&&!closed?" hot":""}">
+        <button class="tix-h" data-tix="${t.id}">
+          <div class="tix-main">
+            <div class="tix-sub">${esc(t.subject || "(no subject)")}</div>
+            <div class="tix-meta">${esc(t.company || "—")}${t.contact?" · "+esc(t.contact):""} · ${esc(when(t.created_at))}</div>
+          </div>
+          <div class="tix-side">
+            ${t.assigned ? `<span class="tix-who">${esc(t.assigned)}</span>` : `<span class="tix-who un">Unassigned</span>`}
+            <span class="pill ${closed?"billed":t.urgency==="urgent"?"unbilled":t.urgency==="low"?"nocharge":"partial"}">${
+              closed ? "Closed" : t.urgency==="urgent" ? "Urgent" : t.urgency==="low" ? "Low" : "Open"}</span>
+          </div>
+        </button>
+      </div>`;
+    };
+
+    v.innerHTML = `
+      <div class="panel mb"><div class="panel-b" style="padding-top:16px">
+        <div class="stats" style="margin:0">
+          <div class="stat${urgent.length?" warn":""}"><div class="k">Urgent</div><div class="v tnum">${urgent.length}</div></div>
+          <div class="stat"><div class="k">Open</div><div class="v tnum">${open.length}</div></div>
+          <div class="stat"><div class="k">Unassigned</div><div class="v tnum">${unassigned.length}</div></div>
+          <div class="stat"><div class="k">Yours</div><div class="v tnum">${mine.length}</div></div>
+        </div>
+      </div></div>
+
+      <div class="seg mb" id="tixSeg">
+        ${[["open","Open"],["urgent","Urgent"],["mine","Mine"],["closed","Closed"],["all","All"]].map(([k,l])=>
+          `<button type="button" data-tf="${k}"${this.tixFilter===k?" class='on'":""}>${l}</button>`).join("")}
+      </div>
+
+      <div class="panel">
+        <div class="panel-h"><h2>${this.tixFilter==="closed"?"Closed":"Queue"}</h2><span class="hint" style="margin:0">${list.length} shown</span></div>
+        ${list.length ? list.map(row).join("")
+          : `<div class="empty"><b>${this.tixFilter==="open"?"No open tickets":"Nothing here"}</b>${
+              this.tixFilter==="open" ? "Requests from the support form land here automatically." : "Try another filter."}</div>`}
+      </div>`;
+
+    document.getElementById("tixNew").onclick = ()=> this.editTicket(null);
+    document.getElementById("tixLink").onclick = async ()=>{
+      try{ await navigator.clipboard.writeText("https://ticket.tninfotech.com"); this.toast("Form link copied — send it to clients"); }
+      catch(e){ this.toast("ticket.tninfotech.com"); }
+    };
+    v.querySelectorAll("#tixSeg button").forEach(b => b.onclick = ()=>{ this.tixFilter = b.dataset.tf; this.render(); });
+    v.querySelectorAll("[data-tix]").forEach(b => b.onclick = ()=> this.editTicket(b.dataset.tix));
+  },
+
+  editTicket(id){
+    const t = id ? DB.liveTickets().find(x => x.id === id) : null;
+    const people = DB.people();
+    const closed = t && t.status === "closed";
+
+    this.modal(t ? "Ticket" : "Log a Call",
+      t ? `
+       <div class="mb">
+         <div style="font-size:18px;font-weight:680;line-height:1.3">${esc(t.subject||"(no subject)")}</div>
+         <div class="times" style="margin-top:5px">
+           ${esc(t.company||"—")}${t.contact?" · "+esc(t.contact):""}
+           · ${esc(new Date(t.created_at||Date.now()).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}
+           ${t.source==="phone"?" · phoned in":""}
+         </div>
+       </div>
+
+       <div class="mb" style="display:flex;gap:8px;flex-wrap:wrap">
+         ${t.email?`<a class="btn sm" href="mailto:${esc(t.email)}?subject=${encodeURIComponent("Re: "+(t.subject||"your request"))}">Email ${esc(t.email)}</a>`:""}
+         ${t.phone?`<a class="btn sm" href="tel:${esc(t.phone.replace(/[^0-9+]/g,""))}">Call ${esc(t.phone)}</a>`:""}
+       </div>
+
+       <div class="mb" style="background:#fafbfc;border:1px solid var(--line-2);border-radius:8px;padding:14px 16px;
+                              white-space:pre-wrap;font-size:14px;line-height:1.6">${esc(t.body||"")}</div>
+
+       <div class="grid2 mb">
+         <div><label class="f" for="t-assign">Assigned to</label>
+           <input class="inp" id="t-assign" list="tpp" value="${esc(t.assigned||"")}" autocomplete="off" placeholder="Nobody yet">
+           <datalist id="tpp">${people.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></div>
+         <div><label class="f" for="t-urg">Urgency</label>
+           <select class="inp" id="t-urg">
+             ${["urgent","normal","low"].map(u=>`<option value="${u}"${t.urgency===u?" selected":""}>${u[0].toUpperCase()+u.slice(1)}</option>`).join("")}
+           </select></div>
+       </div>
+
+       <div class="mb"><label class="f" for="t-note">Internal notes <span style="font-weight:500;color:var(--ink-3)">— the client never sees this</span></label>
+         <textarea class="inp" id="t-note" placeholder="What you found, what you did, who you spoke to">${esc(t.note||"")}</textarea></div>
+
+       <div style="display:flex;gap:8px;flex-wrap:wrap">
+         <button class="btn ghost" id="t-del" style="color:#c0392b">Delete</button>
+       </div>`
+      : `
+       <div class="grid2 mb">
+         <div><label class="f" for="t-company">Company</label>
+           <input class="inp" id="t-company" list="tcl" autocomplete="off" placeholder="Who called?">
+           <datalist id="tcl">${DB.clientList().map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist></div>
+         <div><label class="f" for="t-contact">Their name</label>
+           <input class="inp" id="t-contact" autocomplete="off"></div>
+       </div>
+       <div class="grid2 mb">
+         <div><label class="f" for="t-email">Email</label><input class="inp" id="t-email" autocomplete="off"></div>
+         <div><label class="f" for="t-phone">Phone</label><input class="inp" id="t-phone" autocomplete="off"></div>
+       </div>
+       <div class="mb"><label class="f" for="t-subject">What's the problem?</label>
+         <input class="inp" id="t-subject" autocomplete="off" placeholder="Printer offline at the front desk"></div>
+       <div class="grid2 mb">
+         <div><label class="f" for="t-urg">Urgency</label>
+           <select class="inp" id="t-urg">
+             <option value="urgent">Urgent</option><option value="normal" selected>Normal</option><option value="low">Low</option>
+           </select></div>
+         <div><label class="f" for="t-assign">Assigned to</label>
+           <input class="inp" id="t-assign" list="tpp" value="${esc(DB.s.person||"")}" autocomplete="off">
+           <datalist id="tpp">${people.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></div>
+       </div>
+       <div class="mb"><label class="f" for="t-body">Details</label>
+         <textarea class="inp" id="t-body" placeholder="What they told you"></textarea></div>`,
+
+      t ? `<button class="btn" onclick="UI.closeModal()">Cancel</button>
+           <button class="btn" id="t-toggle">${closed?"Reopen":"Close Ticket"}</button>
+           <button class="btn accent" id="t-save">Save</button>`
+        : `<button class="btn" onclick="UI.closeModal()">Cancel</button>
+           <button class="btn accent" id="t-save">Add Ticket</button>`);
+
+    const $ = i => document.getElementById(i);
+
+    if(t){
+      $("t-del").onclick = ()=>{
+        if(!confirm("Delete this ticket?\n\n" + (t.subject||""))) return;
+        DB.removeTicket(t.id); this.closeModal(); this.toast("Deleted"); this.render();
+      };
+      $("t-toggle").onclick = ()=>{
+        DB.saveTicket(Object.assign({}, t, {
+          assigned: $("t-assign").value.trim(), urgency: $("t-urg").value, note: $("t-note").value.trim()
+        }));
+        DB.closeTicket(t.id, !closed);
+        this.closeModal();
+        this.toast(closed ? "Reopened" : "Closed");
+        this.render();
+      };
+      $("t-save").onclick = ()=>{
+        DB.saveTicket(Object.assign({}, t, {
+          assigned: $("t-assign").value.trim(), urgency: $("t-urg").value, note: $("t-note").value.trim()
+        }));
+        this.closeModal(); this.toast("Saved"); this.render();
+      };
+    } else {
+      $("t-save").onclick = ()=>{
+        const subject = $("t-subject").value.trim();
+        if(!subject){ this.toast("What's the problem?"); $("t-subject").focus(); return; }
+        DB.saveTicket({
+          company: $("t-company").value.trim(), contact: $("t-contact").value.trim(),
+          email: $("t-email").value.trim(), phone: $("t-phone").value.trim(),
+          subject, body: $("t-body").value.trim(),
+          urgency: $("t-urg").value, status: "open",
+          assigned: $("t-assign").value.trim(), note: "", source: "phone",
+          created_at: new Date().toISOString(), closed_at: null
+        });
+        this.closeModal(); this.toast("Ticket added"); this.render();
+      };
+      setTimeout(()=>{ const c=$("t-company"); if(c) c.focus(); }, 60);
+    }
   },
 
   /* ---------- RECURRING BILLING ---------- */
@@ -4800,7 +5081,7 @@ const UI = {
       }
       await Auth.signOut(scope);
       try{ localStorage.removeItem(KEY); localStorage.removeItem(AUTH); }catch(e){}
-      DB.s = { entries: [], clients: {}, subs: [], jobs: [], notes: [], clocks: [], person: "", url: "", key: "",
+      DB.s = { entries: [], clients: {}, subs: [], jobs: [], notes: [], clocks: [], tickets: [], person: "", url: "", key: "",
                weekStart: 1, round: 0, mode: "clock", rate: 0, lock: null };
       this.signInScreen(scope==="global" ? "Signed out everywhere." : "Signed out. This device no longer holds a copy.");
     };
