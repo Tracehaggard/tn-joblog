@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161a">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="build" content="2026-10-28a">
+<meta name="build" content="2026-12-27a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Job Log">
@@ -582,6 +582,47 @@ ol.steps li{margin-bottom:9px}
   .cmp thead th,.cmp tbody td{padding-right:12px}
   .cmp thead th:first-child,.cmp tbody th{padding-left:12px}
 }
+/* ---- invoice maker ---- */
+.ivgrid{display:grid;grid-template-columns:140px 170px 1fr;gap:14px}
+.ivgrid.six{grid-template-columns:repeat(6,1fr)}
+.ivgrid.four{grid-template-columns:repeat(4,1fr)}
+.ivchk{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer;flex-wrap:wrap}
+.ivchk input{width:16px;height:16px;accent-color:var(--accent)}
+.ivwarn{background:#fff7ed;border:1px solid #f0c3a1;color:#9a3a05;border-radius:8px;padding:12px 16px;font-size:14px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ivwarn .btn{margin-left:auto}
+.ivline{display:flex;gap:16px;align-items:flex-start;padding:16px 18px;border-bottom:1px solid var(--line-2)}
+.ivdesc{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ivdesc input[readonly]{background:#fafbfc;color:var(--ink-2)}
+.ivlog{font-size:12.5px;color:var(--ink-2);background:#fafbfc;border-radius:6px;padding:8px 11px;white-space:pre-wrap;word-break:break-word}
+.ivflag{font-size:12.5px;font-weight:650;color:#b42318}
+.ivnums{flex:0 0 226px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+.ivamt{font-weight:660;text-align:right}
+.ivmore{padding:14px 18px;border-bottom:1px solid var(--line-2)}
+.ivtot{padding:16px 18px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;font-size:14px;color:var(--ink-2)}
+.ivtot div{display:flex;justify-content:space-between;width:270px}
+.ivtot b{color:var(--ink);font-weight:660}
+.ivtot .big{font-size:17px;font-weight:680;color:var(--ink);border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
+.ivbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;background:var(--paper);border:1px solid var(--line);
+  border-radius:var(--radius);padding:12px 16px;box-shadow:0 -4px 16px rgba(0,0,0,.05)}
+.ivbar span{margin-right:auto;font-size:13px;font-weight:600;color:#b42318}
+.ivh{font-size:14px;font-weight:650;margin-top:6px}
+.ivpdf{width:100%;height:62vh;border:1px solid var(--line);border-radius:6px;background:#fff}
+.modal.wide{max-width:900px}
+@media(max-width:860px){
+  /* more tabs than fit across a phone: let the bar scroll */
+  .mobtop{overflow-x:auto;justify-content:flex-start;scrollbar-width:none}
+  .mobtop::-webkit-scrollbar{display:none}
+  .mobtop button{flex:1 0 auto;padding-left:7px;padding-right:7px}
+  .ivgrid,.ivgrid.six,.ivgrid.four{grid-template-columns:1fr 1fr}
+  .ivgrid:not(.six):not(.four) > :last-child{grid-column:1 / -1}
+  .ivline{flex-wrap:wrap}
+  .ivdesc,.ivnums{flex:1 1 100%}
+  .ivtot div{width:100%}
+  .ivbar{bottom:calc(64px + env(safe-area-inset-bottom, 0px));flex-wrap:wrap;padding:10px 12px}
+  .ivbar span{flex:1 1 100%}
+  .ivbar .btn{flex:1;justify-content:center;padding:11px 8px}
+}
 </style>
 </head>
 <body>
@@ -595,6 +636,7 @@ ol.steps li{margin-bottom:9px}
     <nav class="nav" id="nav">
       <button data-v="log" class="on"><i class="dot"></i>New Entry</button>
       <button data-v="week"><i class="dot"></i>Week Report</button>
+      <button data-v="inv"><i class="dot"></i>Invoices</button>
       <button data-v="sched"><i class="dot"></i>Schedule</button>
       <button data-v="cal"><i class="dot"></i>Calendar</button>
       <button data-v="clients"><i class="dot"></i>Clients</button>
@@ -615,6 +657,7 @@ ol.steps li{margin-bottom:9px}
     <b>TN INFO TECH</b>
     <button data-v="log" class="on">Log</button>
     <button data-v="week">Week</button>
+    <button data-v="inv">Invoices</button>
     <button data-v="sched">Schedule</button>
     <button data-v="cal">Month</button>
     <button data-v="clients">Clients</button>
@@ -854,7 +897,7 @@ const DB = {
     return [...seen.values()].sort((a,b)=>a.localeCompare(b));
   },
   /* ---- recurring subscriptions ---- */
-  liveSubs(){ return this.s.subs.filter(s => !s.deleted && !DB.isBill(s)); },
+  liveSubs(){ return this.s.subs.filter(s => !s.deleted && !DB.isBill(s) && !IV.owns(s)); },
   subsFor(client){
     const k = (client||"").trim().toLowerCase();
     return this.liveSubs().filter(s => s.client.trim().toLowerCase() === k);
@@ -1180,6 +1223,8 @@ const DB = {
       s.client = newName; s.updated_at = new Date().toISOString();
       Cloud.push([s], "subs");
     });
+    const bp = IV.profileRow(oldName);
+    if(bp){ bp.client = newName; bp.updated_at = new Date().toISOString(); Cloud.push([bp], "subs"); }
 
     const rec = this.s.clients[oldKey];
     if(rec){
@@ -2011,7 +2056,7 @@ const UI = {
         }
       }
       else if(document.getElementById("syncAlarm")) await Cloud.pushAll();
-      if(this.view!=="log") this.render();
+      if(this.view!=="log" && !(this.view==="inv" && this.invEdit)) this.render();
     });
     sync();
     if(!this._syncTimer) this._syncTimer = setInterval(()=>{ if(!document.hidden) sync(); }, 150000);
@@ -2056,6 +2101,7 @@ const UI = {
     if(this.view==="subs")   { this.vSubs(v); }
     if(this.view==="find") { this.head("History","Every job, searchable."); v.innerHTML = this.vFind(); this.wireFind(); }
     if(this.view==="tix"){ this.vTix(v); }
+    if(this.view==="inv"){ this.vInv(v); }
     if(this.view==="bills"){ this.vBills(v); }
     if(this.view==="sched"){ this.vSched(v); }
     if(this.view==="notes"){ this.vNotes(v); }
@@ -3018,7 +3064,7 @@ const UI = {
       <button class="btn sm" id="updNow" style="background:#fff;border-color:#fff;color:var(--ink)">Reload now</button>`;
     document.body.appendChild(b);
     document.getElementById("updNow").onclick = ()=>{
-      if(UI.hasDraft() && !confirm("You have an unsaved entry. Reload anyway and lose it?")) return;
+      if((UI.hasDraft() || UI.invEdit) && !confirm("You have unsaved work. Reload anyway and lose it?")) return;
       location.replace(location.pathname + "?b=" + (UI.updateWaiting||Date.now()));
     };
   },
@@ -5136,6 +5182,7 @@ const UI = {
   },
 
   modal(title, body, foot){
+    document.querySelector("#mask .modal").classList.remove("wide");
     document.getElementById("mTitle").textContent = title;
     document.getElementById("mBody").innerHTML = body;
     document.getElementById("mFoot").innerHTML = foot || "";
@@ -5146,6 +5193,763 @@ const UI = {
 
 document.getElementById("mask").addEventListener("click", e => { if(e.target.id==="mask") UI.closeModal(); });
 
+
+/* =========================================================
+   INVOICES — logged jobs to a PDF and a QuickBooks Desktop file
+
+   Invoices, per-client billing details and the setup live in the subs table
+   behind an ext_id marker, the same way recurring charges do, so there is no
+   extra table to keep in step. The company address, phone and QuickBooks names
+   are saved there too and never in this file: the page source is public.
+   ========================================================= */
+const IV = {
+  DOC:"invoice", CUST:"invoice-client", CFG:"invoice-setup", LISTS:"invoice-qblists",
+  /* one row each, so two devices can't create rival copies */
+  CFG_ID:"7b1d0f0e-0000-4000-8000-000000000001",
+  LISTS_ID:"7b1d0f0e-0000-4000-8000-000000000002",
+
+  owns(s){ return String(s.ext_id || "").indexOf("invoice") === 0; },
+  key(n){ return String(n || "").trim().toLowerCase(); },
+  r2(n){ return Math.round(Number((Number(n || 0) * 100).toFixed(6))) / 100; },
+
+  /* ---- storage ---- */
+  rows(tag){ return DB.s.subs.filter(s => !s.deleted && s.ext_id === tag); },
+  read(s){
+    let d = {};
+    try{ d = JSON.parse(s.note || "{}") || {}; }catch(e){}
+    return Object.assign(d, { id:s.id });
+  },
+  write(tag, id, client, label, data){
+    const row = {
+      id: id || uuid(), ext_id: tag, client: client || "", item: label || "",
+      qty: 1, unit_price: 0, unit_cost: 0, cycle: "monthly",
+      next_due: "", last_billed: "", start_date: "", term: "",
+      note: JSON.stringify(data), active: false,
+      updated_at: new Date().toISOString(), deleted: false
+    };
+    const i = DB.s.subs.findIndex(x => x.id === row.id);
+    if(i >= 0) DB.s.subs[i] = row; else DB.s.subs.push(row);
+    DB.save(); Cloud.push([row], "subs");
+    return row.id;
+  },
+
+  /* ---- setup ---- */
+  defaults: {
+    addr:"", footer:"", message:"Thank you for your business.", staff:"", rep:"", terms:"Net 30",
+    taxRate:9.75, rate:150, labor:"On Site Installation & Setup Charges",
+    ar:"", income:"", laborItem:"", taxItem:"", taxAcct:"", taxAgency:""
+  },
+  cfg(){
+    const s = DB.s.subs.find(x => x.id === IV.CFG_ID && !x.deleted);
+    return Object.assign({}, IV.defaults, s ? IV.read(s) : {});
+  },
+  saveCfg(c){ const d = Object.assign({}, c); delete d.id; IV.write(IV.CFG, IV.CFG_ID, "", "Invoice setup", d); },
+  lists(){
+    const s = DB.s.subs.find(x => x.id === IV.LISTS_ID && !x.deleted);
+    return Object.assign({ cust:[], items:[], accts:[], at:"" }, s ? IV.read(s) : {});
+  },
+
+  /* ---- what we know about billing each client ---- */
+  profileRow(client){
+    const k = IV.key(client);
+    return IV.rows(IV.CUST).filter(s => IV.key(s.client) === k)
+      .sort((a,b)=> (b.updated_at||"").localeCompare(a.updated_at||""))[0] || null;
+  },
+  profile(client){ const r = IV.profileRow(client); return r ? IV.read(r) : null; },
+  saveProfile(inv){
+    if(!IV.key(inv.client)) return;
+    const r = IV.profileRow(inv.client);
+    IV.write(IV.CUST, r ? r.id : null, inv.client, "Billing details", {
+      qb: inv.qb, bill: inv.bill, ship: inv.ship, po: inv.po, terms: inv.terms, exempt: !!inv.exempt
+    });
+  },
+
+  /* ---- invoices ---- */
+  docs(){
+    return IV.rows(IV.DOC).map(IV.read)
+      .sort((a,b)=> (Number(b.no)||0) - (Number(a.no)||0) || (b.date||"").localeCompare(a.date||""));
+  },
+  doc(id){ const s = DB.s.subs.find(x => x.id === id && !x.deleted); return s ? IV.read(s) : null; },
+  saveDoc(inv){
+    const d = Object.assign({}, inv); delete d.id;
+    inv.id = IV.write(IV.DOC, inv.id, inv.client, "Invoice " + (inv.no || "draft"), d);
+    return inv;
+  },
+  entryIds(inv){ return [...new Set((inv.lines||[]).map(l => l.entryId).filter(Boolean))]; },
+
+  /* jobs that still need an invoice and aren't already sitting on a draft */
+  openJobs(){
+    const held = new Set();
+    IV.docs().forEach(d => IV.entryIds(d).forEach(id => held.add(id)));
+    return DB.live().filter(e => BILL.open(e) && !INV.has(e) && !held.has(e.id));
+  },
+
+  /* One past the highest recent number. A single mistyped number (261555)
+     would otherwise throw every later one off, so outliers are ignored. */
+  nextNo(){
+    const recent = DB.live().filter(INV.has)
+      .sort((a,b)=> b.work_date.localeCompare(a.work_date)).slice(0,60).map(e => Number(INV.of(e)));
+    const nums = recent.concat(IV.docs().map(d => Number(d.no))).filter(n => Number.isInteger(n) && n > 0).sort((a,b)=>a-b);
+    if(!nums.length) return "";
+    const mid = nums[Math.floor(nums.length/2)];
+    return String(Math.max(...nums.filter(n => Math.abs(n - mid) < 1000)) + 1);
+  },
+  /* who else is using this number */
+  clash(inv){
+    const no = String(inv.no || "").trim(); if(!no) return "";
+    const d = IV.docs().find(x => x.id !== inv.id && String(x.no||"").trim() === no);
+    if(d) return d.client;
+    const mine = new Set(IV.entryIds(inv));
+    const was = inv.id ? new Set(IV.entryIds(IV.doc(inv.id) || {})) : new Set();
+    const e = DB.live().find(x => INV.of(x) === no && !mine.has(x.id) && !was.has(x.id));
+    return e ? e.client : "";
+  },
+
+  /* ---- turning a logged job into invoice wording ---- */
+  /* past invoices bill whole hours, rounded down, and half an hour for anything
+     shorter (2.75h went out as 2). A couple of minutes short still counts. */
+  qty(h){ h = Number(h) || 0; return h ? Math.floor(h + 0.05) || 0.5 : 0; },
+  staff(){
+    const m = {};
+    IV.cfg().staff.split("\n").forEach(l => { const p = l.split("="); if(p.length === 2) m[IV.key(p[0])] = p[1].trim(); });
+    return m;
+  },
+  fullName(p){ const m = IV.staff(); return m[IV.key(p)] || String(p || "").trim(); },
+  mdy(iso, short){
+    if(!iso) return "";
+    const [y,m,d] = iso.split("-");
+    return Number(m) + "/" + Number(d) + "/" + (short ? y.slice(2) : y);
+  },
+  clock(t){
+    if(!t) return "";
+    const [h,m] = t.split(":").map(Number);
+    return ((h % 12) || 12) + ":" + String(m).padStart(2,"0") + (h < 12 ? "AM" : "PM");
+  },
+  PRODUCT_KEY: /\b(?:[A-Z0-9]{5}-){4}[A-Z0-9]{5}\b/i,
+  SECRET: /\b(?:password|passcode|pass|pw|pin|gate code|login)\b\s*(?:is\b|[:=])/i,
+  describe(e){
+    const text = String(e.notes || "").split("\n").map(s => s.replace(/\s+/g," ").trim())
+      .filter(s => s && !IV.PRODUCT_KEY.test(s))          /* never print a licence key */
+      .reduce((out, s) => out ? out + (/[.,;:!?]$/.test(out) || /^(and|then|also)\b/i.test(s) ? " " : ", ") + s : s, "")
+      .replace(/[.;,\s]+$/, "");
+    const said = text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+    const who = IV.fullName(e.person);
+    const times = (e.start_time && e.end_time) ? ": " + IV.clock(e.start_time) + " - " + IV.clock(e.end_time) : "";
+    return IV.cfg().labor + "\n" + (said ? said + "; " : "") + "done" + (who ? " by " + who : "") + " " + IV.mdy(e.work_date, true) + times + ".";
+  },
+  jobLine(e){
+    const c = IV.cfg();
+    return { id: uuid(), entryId: e.id, item: c.laborItem || c.labor, desc: IV.describe(e),
+             qty: IV.qty(e.hours), rate: RATE.of(e) || c.rate, tax: true };
+  },
+
+  /* "29 T J Scott Rd Milan, TN  38358 United States" -> street / city lines */
+  splitAddr(a){
+    const s = String(a || "").replace(/\s+/g," ").replace(/,?\s*United States$/i,"").trim();
+    if(!s) return [];
+    const z = s.match(/^(.*?),?\s*\b([A-Z]{2})\.?,?\s+(\d{5}(?:-\d{4})?)$/);
+    if(!z) return [s];
+    const end = ", " + z[2] + " " + z[3], rest = z[1].trim();
+    const sfx = rest.match(/^(.*\b(?:Road|Rd|Street|St|Avenue|Ave|Drive|Dr|Boulevard|Blvd|Highway|Hwy|Lane|Ln|Cove|Cv|Crossing|Parkway|Pkwy|Court|Ct|Place|Pl|Way|Circle|Cir|Loop|Pike|Square|Sq|Trail|Bypass)\b\.?(?:,?\s+(?:Suite|Ste|Unit|Bldg|#)\.?\s*[\w-]+)?),?\s+([A-Za-z][A-Za-z .'-]*)$/i);
+    if(sfx) return [sfx[1], sfx[2] + end];
+    const cut = rest.lastIndexOf(",");
+    if(cut > 0) return [rest.slice(0,cut).trim(), rest.slice(cut+1).trim() + end];
+    return [rest + end];
+  },
+  /* "Cory Culver" -> "Cory C." the way the P.O. box is usually filled */
+  shortName(n){
+    const s = String(n || "").trim(), p = s.split(/\s+/);
+    return (p.length === 2 && /^[A-Za-z'.-]+$/.test(p[0]) && /^[A-Za-z'-]{2,}$/.test(p[1])) ? p[0] + " " + p[1][0] + "." : s;
+  },
+  GOV: /\b(county|city of|town of|sheriff|justice|court|election|utility district|school|state of|police|fire dep)/i,
+
+  /* ---- matching a dashboard client to a QuickBooks customer ---- */
+  words(n){
+    const drop = new Set(["inc","llc","co","company","corp","the","of","and"]);
+    return IV.key(n).replace(/['’]s\b/g,"").replace(/['’]/g,"").split(/[^a-z0-9]+/).filter(w => w && !drop.has(w));
+  },
+  findCust(name){ const k = IV.key(name); return k ? IV.lists().cust.find(c => IV.key(c.n) === k) || null : null; },
+  match(client){
+    const a = IV.words(client); let best = null, top = 0;
+    IV.lists().cust.forEach(c => {
+      const b = IV.words(c.n), hit = a.filter(w => b.includes(w)).length;
+      const score = (a.length + b.length) ? 2 * hit / (a.length + b.length) : 0;
+      if(score > top){ top = score; best = c; }
+    });
+    return top >= 0.66 ? best : null;
+  },
+
+  draft(client, jobs){
+    const c = IV.cfg(), rec = DB.getClient(client) || {}, prof = IV.profile(client);
+    const known = prof ? IV.findCust(prof.qb) : null;
+    const guess = prof ? null : IV.match(client);
+    const q = known || guess;
+    const name = (prof && prof.qb) || (q && q.n) || client;
+    const home = [name].concat(IV.splitAddr(DB.addressFor(client)));
+    const list = jobs.slice().sort((a,b)=> (a.work_date + a.start_time).localeCompare(b.work_date + b.start_time));
+    const last = list.length ? list[list.length-1].work_date : D.today();
+    const crew = [...new Set(list.map(e => IV.fullName(e.person)).filter(Boolean))];
+    const pick = (field, fromQb, other) => prof && prof[field] !== undefined ? prof[field] : (fromQb !== undefined && fromQb !== "" ? fromQb : other);
+    return {
+      id: null, status: "draft", client, qb: name, guess: !!guess && IV.key(guess.n) !== IV.key(client),
+      no: IV.nextNo(), date: last,
+      bill: pick("bill", q && q.b ? q.b : "", home.join("\n")),
+      ship: pick("ship", q && q.s ? q.s : "", home.concat(rec.contact ? [rec.contact] : []).join("\n")),
+      po: pick("po", "", IV.shortName(rec.contact || (q && q.c) || "")),
+      terms: pick("terms", q ? q.t : "", c.terms), rep: c.rep,
+      shipDate: last, via: crew.length > 1 ? crew.map(n => n.split(" ")[0]).join(" & ") : crew[0] || "", slip: "None",
+      exempt: pick("exempt", q ? !!q.x : undefined, IV.GOV.test(client)),
+      taxRate: c.taxRate, author: DB.s.person || "", exportedAt: "",
+      lines: list.map(IV.jobLine)
+    };
+  },
+
+  sums(inv){
+    const amts = (inv.lines||[]).map(l => IV.r2(Number(l.qty||0) * Number(l.rate||0)));
+    const sub = IV.r2(amts.reduce((t,a)=> t+a, 0));
+    const taxed = IV.r2(amts.reduce((t,a,i)=> t + (!inv.exempt && inv.lines[i].tax ? a : 0), 0));
+    const tax = IV.r2(taxed * Number(inv.taxRate||0) / 100);
+    return { amts, sub, tax, total: IV.r2(sub + tax) };
+  },
+  needsCost(l){ return !l.entryId && !l.note && (l.rate === "" || l.rate === null || l.rate === undefined); },
+
+  problems(inv){
+    const p = [], c = IV.cfg();
+    if(!c.addr.trim()) p.push("Add the company address in Setup first");
+    if(!String(inv.no||"").trim()) p.push("Give it an invoice number");
+    const by = IV.clash(inv); if(by) p.push("#" + inv.no + " is already used for " + by);
+    if(!inv.date) p.push("Pick an invoice date");
+    if(!String(inv.bill||"").trim()) p.push("Fill in Bill To");
+    if(!inv.lines.length) p.push("Add at least one line");
+    if(inv.lines.some(IV.needsCost)) p.push("A part still needs a price");
+    return p;
+  },
+
+  /* ---- QuickBooks Desktop (.iif) ----
+     Column names match a layout confirmed to import into current versions.
+     QuickBooks rejects the whole file over one unknown column, so P.O., rep and
+     ship-to stay on the PDF only. Names must match QuickBooks exactly: a
+     missing account is silently created as a new bank account. */
+  TRNS: "TRNSID TRNSTYPE DATE ACCNT NAME CLASS AMOUNT DOCNUM MEMO CLEAR TOPRINT NAMEISTAXABLE ADDR1 ADDR2 ADDR3 ADDR4 DUEDATE TERMS OTHER1".split(" "),
+  SPL:  "SPLID TRNSTYPE DATE ACCNT NAME CLASS AMOUNT DOCNUM MEMO CLEAR QNTY PRICE INVITEM PAYMETH TAXABLE VALADJ SERVICEDATE OTHER2 EXTRA".split(" "),
+  /* plain keyboard characters only, so an accent or curly quote can't trip the import */
+  plain(v){
+    const m = { "\u2018":"'","\u2019":"'","\u201c":'"',"\u201d":'"',"\u2013":"-","\u2014":"-","\u2022":"-","\u2026":"...","\u00a0":" " };
+    return [...String(v == null ? "" : v)].map(c => m[c] || c).join("").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\t\r\n -~]/g,"?");
+  },
+  cell(v){ return IV.plain(v).replace(/[\t\r\n]+/g," ").replace(/(\d)"/g,"$1 in.").replace(/"/g,"'").trim(); },
+  oneLine(d){
+    const p = String(d||"").split("\n").map(s => s.trim()).filter(Boolean);
+    return p.length > 1 ? p[0] + ": " + p.slice(1).join(" ") : (p[0] || "");
+  },
+  dueDate(inv){
+    const m = String(inv.terms||"").match(/net\s*(\d+)/i);
+    return m ? D.iso(D.addDays(D.parse(inv.date), Number(m[1]))) : inv.date;
+  },
+  qbMissing(){
+    const c = IV.cfg(), need = { ar:"Accounts receivable account", income:"Income account", laborItem:"Labor item", taxItem:"Sales tax item", taxAcct:"Sales tax account", taxAgency:"Sales tax agency" };
+    return Object.keys(need).filter(k => !String(c[k]||"").trim()).map(k => need[k]);
+  },
+  iif(list){
+    const c = IV.cfg(), items = IV.lists().items;
+    const row = (tag, cols, o) => [tag].concat(cols.map(k => IV.cell(o[k]))).join("\t");
+    const out = [["!TRNS"].concat(IV.TRNS).join("\t"), ["!SPL"].concat(IV.SPL).join("\t"), "!ENDTRNS"];
+    list.forEach(inv => {
+      const s = IV.sums(inv), date = IV.mdy(inv.date);
+      let a = String(inv.bill||"").split("\n").map(x => x.trim()).filter(Boolean);
+      if(a.length > 4) a = a.slice(0,3).concat(a.slice(3).join(", "));
+      out.push(row("TRNS", IV.TRNS, { TRNSTYPE:"INVOICE", DATE:date, ACCNT:c.ar, NAME:inv.qb, AMOUNT:s.total.toFixed(2),
+        DOCNUM:inv.no, CLEAR:"N", TOPRINT:"N", NAMEISTAXABLE: inv.exempt ? "N" : "Y",
+        ADDR1:a[0], ADDR2:a[1], ADDR3:a[2], ADDR4:a[3], DUEDATE:IV.mdy(IV.dueDate(inv)), TERMS:inv.terms }));
+      const spl = [];
+      inv.lines.forEach((l,i) => {
+        /* a note has no item, which QuickBooks can't post: tuck it under the line above */
+        if(l.note){ if(spl.length) spl[spl.length-1].MEMO += " " + IV.oneLine(l.desc); return; }
+        const it = items.find(x => IV.key(x.n) === IV.key(l.item));
+        spl.push({ TRNSTYPE:"INVOICE", DATE:date, ACCNT:(it && it.a) || c.income, AMOUNT:(s.amts[i] ? -s.amts[i] : 0).toFixed(2),
+          MEMO:IV.oneLine(l.desc), CLEAR:"N", QNTY: Number(l.qty||0) ? -Number(l.qty) : 0, PRICE:Number(l.rate||0).toFixed(2),
+          INVITEM: l.entryId ? c.laborItem : l.item, TAXABLE:(!inv.exempt && l.tax) ? "Y" : "N", VALADJ:"N", SERVICEDATE:"0/0/0" });
+      });
+      spl.push({ TRNSTYPE:"INVOICE", DATE:date, ACCNT:c.taxAcct, NAME:c.taxAgency, AMOUNT:(s.tax ? -s.tax : 0).toFixed(2), CLEAR:"N",
+        PRICE:Number(inv.taxRate||0).toFixed(2) + "%", INVITEM:c.taxItem, TAXABLE:"N", VALADJ:"N", SERVICEDATE:"0/0/0", EXTRA:"AUTOSTAX" });
+      spl.forEach(x => out.push(row("SPL", IV.SPL, x)));
+      out.push("ENDTRNS");
+    });
+    return out.join("\r\n") + "\r\n";
+  },
+
+  /* read the lists QuickBooks exports, matching columns by name */
+  readLists(text, into){
+    const L = into || { cust:[], items:[], accts:[] }, head = {};
+    const un = s => { s = s.trim(); return /^".*"$/.test(s) ? s.slice(1,-1).replace(/""/g,'"') : s; };
+    String(text).split(/\r?\n/).forEach(line => {
+      const f = line.split("\t").map(un), tag = f[0];
+      if(tag[0] === "!"){ head[tag.slice(1)] = f; return; }
+      const h = head[tag]; if(!h) return;
+      const g = k => { const i = h.indexOf(k); return i > 0 ? (f[i] || "") : ""; };
+      if(g("HIDDEN") === "Y" || !g("NAME")) return;
+      const block = p => [1,2,3,4,5].map(i => g(p + i)).filter(Boolean).join("\n");
+      if(tag === "CUST") L.cust.push({ n:g("NAME"), b:block("BADDR"), s:block("SADDR"), c:g("CONT1"), t:g("TERMS"), x: g("TAXABLE") === "N" || /^non/i.test(g("SALESTAXCODE")) });
+      if(tag === "INVITEM") L.items.push({ n:g("NAME"), k:g("INVITEMTYPE"), d:g("DESC").replace(/\\n/g,"\n"), p:g("PRICE").replace(/,/g,""), a:g("ACCNT"), x:g("TAXABLE") === "N", v:g("TAXVEND") });
+      if(tag === "ACCNT") L.accts.push({ n:g("NAME"), t:g("ACCNTTYPE") });
+    });
+    return L;
+  },
+  /* fill the QuickBooks names from what was loaded, leaving typed ones alone */
+  adopt(L){
+    const c = IV.cfg(), set = (k,v) => { if(v && !String(c[k]||"").trim()) c[k] = v; };
+    const ar = L.accts.find(a => a.t === "AR");
+    const tax = L.items.filter(i => /TAX/.test(i.k)).find(i => Math.abs(parseFloat(i.p) - c.taxRate) < 0.001);
+    const lab = L.items.find(i => /on.?site inst/i.test(i.n)) || L.items.find(i => IV.key(i.d).indexOf(IV.key(c.labor)) === 0);
+    set("ar", ar && ar.n);
+    if(tax){ set("taxItem", tax.n); set("taxAcct", tax.a); set("taxAgency", tax.v); }
+    if(lab){ set("laborItem", lab.n); set("income", lab.a); }
+    IV.saveCfg(c);
+  },
+
+  file(name, data, type){
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(a.href), 60000);
+  },
+  pdfName(inv){ return "Inv_" + String(inv.no||"draft").replace(/[^\w-]/g,"") + "_from_Tennessee_InfoTech.pdf"; }
+};
+
+/* ---------------------------------------------------------
+   A small PDF writer: just enough to draw the paper invoice.
+   Positions are in points, measured from the QuickBooks one.
+   --------------------------------------------------------- */
+const PDF = {
+  /* character widths, space to tilde */
+  W: { T:[250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541], B:[250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520], H:[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584], X:[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584] },
+  LOGO: "13.57 14.14 m 13.9 14.14 14.16 14.01 14.35 13.76 c 14.53 13.51 14.59 13.24 14.53 12.93 c 14.3 11.77 l 14.24 11.46 14.07 11.19 13.78 10.94 c 13.5 10.69 13.19 10.56 12.85 10.56 c 11.27 10.56 l 11.02 10.56 10.82 10.56 10.67 10.56 c 10.52 10.56 10.4 10.56 10.31 10.56 c 9.84 10.56 9.55 10.51 9.44 10.42 c 9.33 10.33 9.22 10.05 9.13 9.6 c 7.36 0.72 l 7.31 0.46 7.18 0.26 6.97 0.12 c 6.77 -0.02 6.54 -0.09 6.27 -0.09 c 6.02 -0.09 5.82 -0.02 5.67 0.12 c 5.52 0.26 5.47 0.47 5.52 0.75 c 7.65 11.42 l 7.74 11.89 7.75 12.18 7.68 12.29 c 7.61 12.4 7.35 12.45 6.92 12.45 c 3.81 12.45 l 3.54 12.45 3.35 12.53 3.23 12.7 c 3.11 12.87 3.07 13.06 3.12 13.28 c 3.17 13.51 3.28 13.72 3.47 13.89 c 3.66 14.06 3.89 14.14 4.16 14.14 c 13.57 14.14 l h 17.98 4.32 m 17.66 4.32 17.46 4.14 17.39 3.77 c 17.05 2.06 l 16.97 1.68 17.09 1.49 17.42 1.49 c 19.72 1.49 l 20.04 1.49 20.24 1.68 20.31 2.06 c 20.34 2.21 l 20.39 2.46 20.51 2.66 20.69 2.79 c 20.87 2.93 21.07 3 21.29 3 c 21.51 3 21.68 2.93 21.81 2.79 c 21.94 2.66 21.97 2.46 21.92 2.19 c 21.72 1.21 l 21.56 0.4 21.09 0 20.3 0 c 14.36 0 l 13.57 0 13.25 0.4 13.41 1.21 c 14.76 7.93 l 14.92 8.74 15.39 9.14 16.18 9.14 c 22.12 9.14 l 22.91 9.14 23.23 8.74 23.07 7.93 c 22.58 5.52 l 22.42 4.72 21.95 4.32 21.16 4.32 c 17.98 4.32 l h 20.56 7.65 m 18.98 7.65 l 18.75 7.65 18.54 7.57 18.35 7.4 c 18.16 7.23 18.05 7.04 18 6.82 c 17.95 6.59 17.99 6.39 18.1 6.22 c 18.21 6.06 18.39 5.98 18.64 5.98 c 20.22 5.98 l 20.44 5.98 20.65 6.06 20.84 6.22 c 21.03 6.39 21.15 6.59 21.2 6.82 c 21.25 7.04 21.21 7.23 21.09 7.4 c 20.97 7.57 20.79 7.65 20.56 7.65 c h 24.59 0 m 23.78 0 l 22.99 0 22.68 0.4 22.84 1.21 c 24.18 7.93 l 24.26 8.33 24.43 8.63 24.69 8.83 c 24.95 9.04 25.26 9.14 25.63 9.14 c 30.63 9.14 l 31.42 9.14 31.73 8.74 31.57 7.93 c 30.16 0.88 l 30.11 0.6 29.99 0.38 29.8 0.23 c 29.61 0.08 29.41 0 29.2 0 c 28.65 0 28.44 0.31 28.57 0.92 c 29.75 6.84 l 29.82 7.21 29.83 7.43 29.76 7.52 c 29.69 7.61 29.48 7.65 29.13 7.65 c 26.52 7.65 l 26.18 7.65 25.95 7.6 25.84 7.51 c 25.73 7.41 25.64 7.19 25.57 6.84 c 25.5 6.49 25.47 6.27 25.5 6.18 c 25.53 6.09 25.71 5.84 26.04 5.42 c 26.37 5.01 26.57 4.75 26.62 4.64 c 26.67 4.53 26.66 4.32 26.6 4.01 c 26.04 1.21 l 25.88 0.4 25.4 0 24.59 0 c h 33.14 0 m 32.33 0 l 31.54 0 31.23 0.4 31.39 1.21 c 32.73 7.93 l 32.81 8.33 32.98 8.63 33.24 8.83 c 33.5 9.04 33.81 9.14 34.18 9.14 c 39.18 9.14 l 39.97 9.14 40.28 8.74 40.12 7.93 c 38.71 0.88 l 38.65 0.6 38.53 0.38 38.35 0.23 c 38.16 0.08 37.96 0 37.74 0 c 37.2 0 36.99 0.31 37.12 0.92 c 38.3 6.84 l 38.37 7.21 38.37 7.43 38.3 7.52 c 38.23 7.61 38.02 7.65 37.67 7.65 c 35.07 7.65 l 34.73 7.65 34.5 7.6 34.39 7.51 c 34.28 7.41 34.18 7.19 34.11 6.84 c 34.04 6.49 34.02 6.27 34.05 6.18 c 34.08 6.09 34.26 5.84 34.59 5.42 c 34.92 5.01 35.11 4.75 35.16 4.64 c 35.21 4.53 35.21 4.32 35.15 4.01 c 34.59 1.21 l 34.43 0.4 33.95 0 33.14 0 c h 44.28 4.32 m 43.96 4.32 43.76 4.14 43.69 3.77 c 43.35 2.06 l 43.28 1.68 43.4 1.49 43.72 1.49 c 46.02 1.49 l 46.34 1.49 46.54 1.68 46.62 2.06 c 46.65 2.21 l 46.7 2.46 46.81 2.66 46.99 2.79 c 47.17 2.93 47.37 3 47.59 3 c 47.81 3 47.98 2.93 48.11 2.79 c 48.24 2.66 48.27 2.46 48.22 2.19 c 48.02 1.21 l 47.86 0.4 47.39 0 46.6 0 c 40.66 0 l 39.87 0 39.56 0.4 39.72 1.21 c 41.06 7.93 l 41.22 8.74 41.7 9.14 42.49 9.14 c 48.43 9.14 l 49.22 9.14 49.53 8.74 49.37 7.93 c 48.89 5.52 l 48.73 4.72 48.25 4.32 47.46 4.32 c 44.28 4.32 l h 46.86 7.65 m 45.28 7.65 l 45.05 7.65 44.84 7.57 44.65 7.4 c 44.46 7.23 44.35 7.04 44.3 6.82 c 44.25 6.59 44.29 6.39 44.4 6.22 c 44.51 6.06 44.7 5.98 44.95 5.98 c 46.52 5.98 l 46.74 5.98 46.95 6.06 47.14 6.22 c 47.33 6.39 47.45 6.59 47.5 6.82 c 47.55 7.04 47.51 7.23 47.39 7.4 c 47.27 7.57 47.09 7.65 46.86 7.65 c h 54.95 0 m 50.08 0 l 49.29 0 48.98 0.4 49.14 1.21 c 49.36 2.3 l 49.41 2.57 49.53 2.77 49.72 2.92 c 49.91 3.06 50.12 3.13 50.34 3.13 c 50.56 3.13 50.73 3.06 50.86 2.93 c 50.98 2.79 51.01 2.58 50.96 2.3 c 50.89 1.93 50.89 1.71 50.96 1.62 c 51.03 1.53 51.24 1.49 51.59 1.49 c 52.44 1.49 l 52.79 1.49 53.03 1.54 53.14 1.63 c 53.25 1.73 53.35 1.95 53.42 2.3 c 53.57 3.07 l 53.65 3.48 53.62 3.71 53.49 3.78 c 53.36 3.85 53.17 3.88 52.92 3.88 c 50.84 3.88 l 50.07 3.88 49.76 4.27 49.91 5.06 c 50.49 7.93 l 50.57 8.33 50.74 8.63 51 8.83 c 51.26 9.04 51.57 9.14 51.93 9.14 c 56.78 9.14 l 57.13 9.14 57.39 9.03 57.58 8.82 c 57.77 8.61 57.82 8.31 57.74 7.93 c 57.51 6.77 l 57.46 6.5 57.34 6.29 57.15 6.15 c 56.97 6.01 56.76 5.94 56.53 5.94 c 56.31 5.94 56.14 6.01 56.01 6.16 c 55.88 6.31 55.84 6.51 55.89 6.77 c 55.97 7.18 55.98 7.43 55.91 7.52 c 55.84 7.61 55.62 7.65 55.27 7.65 c 52.82 7.65 l 52.48 7.65 52.25 7.6 52.14 7.51 c 52.03 7.41 51.94 7.19 51.87 6.84 c 51.74 6.18 l 51.67 5.81 51.66 5.59 51.73 5.5 c 51.8 5.41 52.01 5.37 52.36 5.37 c 56.02 5.37 l 56.83 5.37 57.15 4.97 56.99 4.16 c 56.4 1.21 l 56.23 0.4 55.75 0 54.95 0 c h 63.28 0 m 58.41 0 l 57.62 0 57.31 0.4 57.47 1.21 c 57.69 2.3 l 57.74 2.57 57.86 2.77 58.05 2.92 c 58.24 3.06 58.45 3.13 58.67 3.13 c 58.89 3.13 59.06 3.06 59.18 2.93 c 59.31 2.79 59.34 2.58 59.29 2.3 c 59.22 1.93 59.21 1.71 59.28 1.62 c 59.35 1.53 59.57 1.49 59.92 1.49 c 60.77 1.49 l 61.12 1.49 61.36 1.54 61.47 1.63 c 61.58 1.73 61.67 1.95 61.74 2.3 c 61.9 3.07 l 61.98 3.48 61.95 3.71 61.82 3.78 c 61.69 3.85 61.5 3.88 61.25 3.88 c 59.17 3.88 l 58.39 3.88 58.08 4.27 58.24 5.06 c 58.82 7.93 l 58.89 8.33 59.06 8.63 59.32 8.83 c 59.58 9.04 59.89 9.14 60.26 9.14 c 65.11 9.14 l 65.46 9.14 65.72 9.03 65.91 8.82 c 66.09 8.61 66.14 8.31 66.07 7.93 c 65.84 6.77 l 65.79 6.5 65.67 6.29 65.48 6.15 c 65.3 6.01 65.09 5.94 64.86 5.94 c 64.64 5.94 64.46 6.01 64.33 6.16 c 64.2 6.31 64.17 6.51 64.22 6.77 c 64.3 7.18 64.3 7.43 64.23 7.52 c 64.16 7.61 63.95 7.65 63.6 7.65 c 61.15 7.65 l 60.81 7.65 60.58 7.6 60.47 7.51 c 60.36 7.41 60.27 7.19 60.2 6.84 c 60.07 6.18 l 60 5.81 59.99 5.59 60.06 5.5 c 60.13 5.41 60.34 5.37 60.69 5.37 c 64.35 5.37 l 65.16 5.37 65.48 4.97 65.32 4.16 c 64.73 1.21 l 64.56 0.4 64.08 0 63.28 0 c h 70.37 4.32 m 70.04 4.32 69.85 4.14 69.78 3.77 c 69.43 2.06 l 69.36 1.68 69.48 1.49 69.8 1.49 c 72.1 1.49 l 72.42 1.49 72.62 1.68 72.7 2.06 c 72.73 2.21 l 72.78 2.46 72.89 2.66 73.08 2.79 c 73.26 2.93 73.46 3 73.68 3 c 73.9 3 74.07 2.93 74.19 2.79 c 74.32 2.66 74.35 2.46 74.3 2.19 c 74.11 1.21 l 73.95 0.4 73.47 0 72.68 0 c 66.74 0 l 65.95 0 65.64 0.4 65.8 1.21 c 67.14 7.93 l 67.31 8.74 67.78 9.14 68.57 9.14 c 74.51 9.14 l 75.3 9.14 75.61 8.74 75.45 7.93 c 74.97 5.52 l 74.81 4.72 74.33 4.32 73.54 4.32 c 70.37 4.32 l h 72.94 7.65 m 71.36 7.65 l 71.13 7.65 70.92 7.57 70.73 7.4 c 70.54 7.23 70.43 7.04 70.38 6.82 c 70.33 6.59 70.37 6.39 70.49 6.22 c 70.6 6.06 70.78 5.98 71.03 5.98 c 72.61 5.98 l 72.83 5.98 73.03 6.06 73.22 6.22 c 73.41 6.39 73.53 6.59 73.58 6.82 c 73.63 7.04 73.59 7.23 73.47 7.4 c 73.35 7.57 73.17 7.65 72.94 7.65 c h 79.79 4.32 m 79.47 4.32 79.27 4.14 79.2 3.77 c 78.86 2.06 l 78.78 1.68 78.9 1.49 79.23 1.49 c 81.53 1.49 l 81.85 1.49 82.05 1.68 82.12 2.06 c 82.15 2.21 l 82.2 2.46 82.32 2.66 82.5 2.79 c 82.68 2.93 82.88 3 83.1 3 c 83.32 3 83.49 2.93 83.62 2.79 c 83.75 2.66 83.78 2.46 83.73 2.19 c 83.53 1.21 l 83.37 0.4 82.9 0 82.11 0 c 76.17 0 l 75.38 0 75.06 0.4 75.22 1.21 c 76.57 7.93 l 76.73 8.74 77.2 9.14 77.99 9.14 c 83.93 9.14 l 84.72 9.14 85.04 8.74 84.88 7.93 c 84.39 5.52 l 84.23 4.72 83.76 4.32 82.97 4.32 c 79.79 4.32 l h 82.36 7.65 m 80.79 7.65 l 80.56 7.65 80.35 7.57 80.16 7.4 c 79.97 7.23 79.86 7.04 79.81 6.82 c 79.76 6.59 79.8 6.39 79.91 6.22 c 80.02 6.06 80.2 5.98 80.45 5.98 c 82.03 5.98 l 82.25 5.98 82.46 6.06 82.65 6.22 c 82.84 6.39 82.96 6.59 83.01 6.82 c 83.06 7.04 83.02 7.23 82.9 7.4 c 82.78 7.57 82.6 7.65 82.36 7.65 c h 92.63 0 m 91.29 0 l 90.5 0 90.19 0.4 90.35 1.21 c 92.75 13.24 l 92.81 13.52 92.95 13.74 93.16 13.89 c 93.37 14.04 93.6 14.12 93.85 14.12 c 94.11 14.12 94.31 14.05 94.46 13.9 c 94.61 13.75 94.65 13.54 94.6 13.26 c 93.79 9.21 l 93.64 8.49 93.58 8.04 93.59 7.85 c 93.6 7.66 93.74 7.39 94.01 7.04 c 94.42 6.53 l 94.71 6.22 94.86 5.96 94.87 5.75 c 94.89 5.54 94.83 5.07 94.68 4.34 c 94.05 1.21 l 93.89 0.4 93.42 0 92.63 0 c h 96.92 0 m 96.11 0 l 95.32 0 95.01 0.4 95.17 1.21 c 96.52 7.93 l 96.59 8.33 96.76 8.63 97.02 8.83 c 97.28 9.04 97.59 9.14 97.96 9.14 c 102.96 9.14 l 103.75 9.14 104.06 8.74 103.9 7.93 c 102.49 0.88 l 102.44 0.6 102.32 0.38 102.13 0.23 c 101.94 0.08 101.74 0 101.53 0 c 100.99 0 100.78 0.31 100.9 0.92 c 102.08 6.84 l 102.15 7.21 102.16 7.43 102.09 7.52 c 102.02 7.61 101.81 7.65 101.46 7.65 c 98.85 7.65 l 98.51 7.65 98.28 7.6 98.17 7.51 c 98.06 7.41 97.97 7.19 97.9 6.84 c 97.83 6.49 97.8 6.27 97.83 6.18 c 97.86 6.09 98.04 5.84 98.37 5.42 c 98.7 5.01 98.9 4.75 98.95 4.64 c 99 4.53 98.99 4.32 98.93 4.01 c 98.37 1.21 l 98.21 0.4 97.73 0 96.92 0 c h 110.31 7.65 m 110.02 7.65 109.81 7.6 109.7 7.51 c 109.59 7.41 109.5 7.19 109.43 6.84 c 108.3 1.21 l 108.14 0.4 107.66 0 106.87 0 c 106.04 0 l 105.25 0 104.94 0.4 105.1 1.21 c 106.23 6.84 l 106.3 7.21 106.3 7.43 106.23 7.52 c 106.16 7.61 105.95 7.65 105.6 7.65 c 105.49 7.65 l 105.26 7.65 105.1 7.72 105.01 7.87 c 104.92 8.02 104.9 8.19 104.94 8.39 c 104.98 8.6 105.07 8.77 105.21 8.92 c 105.34 9.07 105.53 9.14 105.77 9.14 c 105.9 9.14 l 106.23 9.14 106.46 9.19 106.57 9.28 c 106.68 9.37 106.78 9.6 106.85 9.95 c 107.45 12.95 l 107.52 13.29 107.69 13.57 107.98 13.8 c 108.27 14.03 108.56 14.14 108.87 14.14 c 111.56 14.14 l 111.84 14.14 112.05 14.06 112.19 13.91 c 112.32 13.76 112.37 13.58 112.33 13.37 c 112.29 13.18 112.18 13.01 112 12.86 c 111.81 12.7 111.58 12.62 111.31 12.62 c 110.85 12.62 l 110.62 12.62 110.42 12.62 110.26 12.62 c 110.11 12.62 110 12.62 109.93 12.62 c 109.49 12.62 109.21 12.58 109.1 12.5 c 108.99 12.42 108.89 12.18 108.82 11.79 c 108.45 9.95 l 108.38 9.58 108.37 9.36 108.44 9.27 c 108.51 9.18 108.72 9.14 109.07 9.14 c 110.63 9.14 l 110.91 9.14 111.11 9.07 111.23 8.92 c 111.36 8.77 111.4 8.6 111.36 8.39 c 111.32 8.2 111.2 8.03 111.01 7.88 c 110.82 7.73 110.59 7.65 110.31 7.65 c h 118.75 2.3 m 119.66 6.84 l 119.73 7.21 119.74 7.43 119.67 7.52 c 119.6 7.61 119.38 7.65 119.03 7.65 c 114.63 7.65 l 114.29 7.65 114.06 7.6 113.95 7.51 c 113.84 7.41 113.75 7.19 113.68 6.84 c 112.77 2.3 l 112.7 1.93 112.7 1.71 112.77 1.62 c 112.84 1.53 113.05 1.49 113.4 1.49 c 117.8 1.49 l 118.14 1.49 118.37 1.54 118.48 1.63 c 118.59 1.73 118.68 1.95 118.75 2.3 c h 121.48 7.93 m 120.13 1.21 l 119.97 0.4 119.5 0 118.71 0 c 111.92 0 l 111.11 0 110.79 0.4 110.95 1.21 c 112.3 7.93 l 112.38 8.33 112.55 8.63 112.81 8.83 c 113.07 9.04 113.38 9.14 113.74 9.14 c 120.54 9.14 l 121.33 9.14 121.64 8.74 121.48 7.93 c h 134.12 14.14 m 134.45 14.14 134.71 14.01 134.9 13.76 c 135.09 13.51 135.15 13.24 135.08 12.93 c 134.85 11.77 l 134.79 11.46 134.62 11.19 134.33 10.94 c 134.05 10.69 133.74 10.56 133.4 10.56 c 131.83 10.56 l 131.58 10.56 131.37 10.56 131.22 10.56 c 131.07 10.56 130.95 10.56 130.86 10.56 c 130.39 10.56 130.1 10.51 129.99 10.42 c 129.88 10.33 129.77 10.05 129.68 9.6 c 127.91 0.72 l 127.86 0.46 127.73 0.26 127.52 0.12 c 127.32 -0.02 127.09 -0.09 126.82 -0.09 c 126.57 -0.09 126.37 -0.02 126.22 0.12 c 126.07 0.26 126.02 0.47 126.07 0.75 c 128.21 11.42 l 128.3 11.89 128.31 12.18 128.24 12.29 c 128.17 12.4 127.91 12.45 127.47 12.45 c 124.36 12.45 l 124.09 12.45 123.9 12.53 123.78 12.7 c 123.66 12.87 123.62 13.06 123.67 13.28 c 123.72 13.51 123.83 13.72 124.02 13.89 c 124.21 14.06 124.44 14.14 124.72 14.14 c 134.12 14.14 l h 138.53 4.32 m 138.21 4.32 138.01 4.14 137.94 3.77 c 137.6 2.06 l 137.53 1.68 137.65 1.49 137.97 1.49 c 140.27 1.49 l 140.59 1.49 140.79 1.68 140.87 2.06 c 140.9 2.21 l 140.95 2.46 141.06 2.66 141.24 2.79 c 141.42 2.93 141.62 3 141.84 3 c 142.06 3 142.23 2.93 142.36 2.79 c 142.49 2.66 142.52 2.46 142.47 2.19 c 142.27 1.21 l 142.11 0.4 141.64 0 140.85 0 c 134.91 0 l 134.12 0 133.8 0.4 133.97 1.21 c 135.31 7.93 l 135.47 8.74 135.95 9.14 136.74 9.14 c 142.68 9.14 l 143.47 9.14 143.78 8.74 143.62 7.93 c 143.14 5.52 l 142.97 4.72 142.5 4.32 141.71 4.32 c 138.53 4.32 l h 141.11 7.65 m 139.53 7.65 l 139.3 7.65 139.09 7.57 138.9 7.4 c 138.71 7.23 138.6 7.04 138.55 6.82 c 138.5 6.59 138.54 6.39 138.65 6.22 c 138.76 6.06 138.94 5.98 139.19 5.98 c 140.77 5.98 l 140.99 5.98 141.2 6.06 141.39 6.22 c 141.58 6.39 141.7 6.59 141.75 6.82 c 141.8 7.04 141.76 7.23 141.64 7.4 c 141.52 7.57 141.34 7.65 141.11 7.65 c h 151.77 6.84 m 151.73 6.62 151.62 6.43 151.43 6.28 c 151.24 6.13 151.06 6.05 150.87 6.05 c 149.12 6.05 l 148.94 6.05 148.79 6.13 148.67 6.28 c 148.54 6.43 148.5 6.62 148.55 6.84 c 148.6 7.08 l 148.67 7.46 148.55 7.65 148.23 7.65 c 146.76 7.65 l 146.44 7.65 146.24 7.46 146.17 7.08 c 145.16 2.06 l 145.09 1.68 145.21 1.49 145.53 1.49 c 148.01 1.49 l 148.54 1.49 148.85 1.52 148.96 1.59 c 149.07 1.66 149.15 1.86 149.22 2.21 c 149.27 2.46 149.39 2.66 149.57 2.79 c 149.75 2.93 149.96 3 150.19 3 c 150.41 3 150.59 2.93 150.72 2.78 c 150.85 2.63 150.89 2.43 150.84 2.17 c 150.65 1.21 l 150.48 0.4 150 0 149.2 0 c 144.33 0 l 143.54 0 143.23 0.4 143.39 1.21 c 144.74 7.93 l 144.9 8.74 145.37 9.14 146.16 9.14 c 151.03 9.14 l 151.38 9.14 151.64 9.03 151.83 8.82 c 152.01 8.61 152.06 8.31 151.99 7.93 c 151.77 6.84 l h 158.62 7.65 m 157 7.65 l 156.66 7.65 156.43 7.6 156.32 7.51 c 156.21 7.41 156.12 7.19 156.05 6.84 c 154.92 1.21 l 154.76 0.4 154.28 0 153.47 0 c 152.66 0 l 151.87 0 151.56 0.4 151.72 1.21 c 154.12 13.22 l 154.18 13.51 154.3 13.74 154.49 13.89 c 154.67 14.04 154.87 14.12 155.09 14.12 c 155.32 14.12 155.5 14.05 155.63 13.91 c 155.76 13.77 155.79 13.55 155.73 13.24 c 155.31 11.13 l 155.26 10.87 155.21 10.66 155.18 10.5 c 155.15 10.34 155.12 10.22 155.1 10.13 c 155.01 9.68 155.01 9.4 155.09 9.29 c 155.17 9.19 155.44 9.14 155.91 9.14 c 160.12 9.14 l 160.47 9.14 160.74 9.03 160.92 8.82 c 161.11 8.61 161.16 8.31 161.09 7.93 c 159.68 0.88 l 159.62 0.6 159.5 0.38 159.32 0.23 c 159.13 0.08 158.93 0 158.71 0 c 158.17 0 157.96 0.31 158.08 0.92 c 159.27 6.84 l 159.32 7.11 159.33 7.32 159.3 7.45 c 159.27 7.58 159.04 7.65 158.62 7.65 c h",
+  MAP: { "\u2018":"\x91","\u2019":"\x92","\u201c":"\x93","\u201d":"\x94","\u2022":"\x95","\u2013":"\x96","\u2014":"\x97","\u2026":"\x85","\u2122":"\x99","\u20ac":"\x80","\u00a0":" " },
+  /* one byte per character, or the PDF's own offsets go wrong */
+  ansi(s){
+    return [...String(s)].map(c => {
+      if(PDF.MAP[c]) return PDF.MAP[c];
+      if(c === "\n" || c === "\t" || (c >= " " && c <= "\xff" && !(c > "~" && c < "\xa0"))) return c;
+      const b = c.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+      return b && b !== c && /^[ -~]+$/.test(b) ? b : "?";
+    }).join("");
+  },
+  width(f, size, s){
+    let w = 0;
+    for(const c of PDF.ansi(s)){ const n = PDF.W[f][c.charCodeAt(0) - 32]; w += n === undefined ? 500 : n; }
+    return w * size / 1000;
+  },
+  fit(f, size, s, max){
+    s = String(s || ""); if(PDF.width(f, size, s) <= max) return s;
+    while(s && PDF.width(f, size, s + "...") > max) s = s.slice(0,-1);
+    return s + "...";
+  },
+  wrap(f, size, text, max){
+    const out = [];
+    String(text || "").split("\n").forEach(para => {
+      let line = "";
+      para.split(" ").forEach(word => {
+        while(PDF.width(f, size, word) > max){             /* one endless word */
+          let n = word.length; while(n > 1 && PDF.width(f, size, word.slice(0,n)) > max) n--;
+          if(line){ out.push(line); line = ""; }
+          out.push(word.slice(0,n)); word = word.slice(n);
+        }
+        const next = line ? line + " " + word : word;
+        if(PDF.width(f, size, next) > max){ out.push(line); line = word; } else line = next;
+      });
+      out.push(line);
+    });
+    return out;
+  },
+
+  invoice(inv){
+    const c = IV.cfg(), sum = IV.sums(inv), S = 8.983, M = 11.977;
+    const num = n => Number(n||0).toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
+
+    /* every printed row of the body, so long invoices can run to more pages */
+    const rows = [];
+    inv.lines.forEach((l,i) => {
+      const priced = !l.note && l.rate !== "" && l.rate != null && Number(l.rate) !== 0;
+      PDF.wrap("T", S, l.desc, 210).forEach((d,k) => rows.push(k ? { d } : {
+        d, item: l.note ? "" : l.item, qty: l.note ? "" : hFmt(Number(l.qty||0)),
+        rate: priced ? num(l.rate) : "", amt: priced ? num(sum.amts[i]) : "", t: priced && !inv.exempt && l.tax }));
+    });
+    const PER = 24, pages = Math.max(1, Math.ceil(rows.length / PER)), streams = [];
+
+    for(let p = 0; p < pages; p++){
+      const o = ["0.96 w 1 J 0 G 0 g"], lastPage = p === pages - 1;
+      const txt = (f,z,x,y,s) => { s = PDF.ansi(s).replace(/[\\()]/g,"\\$&"); if(s) o.push("BT /" + f + " " + z + " Tf " + x.toFixed(2) + " " + y.toFixed(2) + " Td (" + s + ") Tj ET"); };
+      const end = (f,z,x,y,s) => txt(f,z,x - PDF.width(f,z,s),y,s);
+      const mid = (f,z,a,b,y,s) => { s = PDF.fit(f,z,s,b-a-4); txt(f,z,(a+b-PDF.width(f,z,s))/2,y,s); };
+      const box = (a,b,x,y) => o.push([a,y,x-a,b-y].map(n => n.toFixed(2)).join(" ") + " re S");
+      const block = (x,s) => String(s||"").split("\n").slice(0,7).forEach((l,i) => txt("T",S,x,628.95 - i*10.55,PDF.fit("T",S,l,240)));
+
+      o.push("q 1 0 0 1 39 737.55 cm 1 w 0 J " + PDF.LOGO + " B Q");
+      c.addr.split("\n").slice(0,3).forEach((l,i) => txt("B",M,39,720.5 - i*14.15,l));
+      txt("X",20.96,500.6,734.35,"Invoice");
+
+      box(441,724.45,504,702); box(504,724.45,576,702); box(441,702,504,679.45); box(504,702,576,679.45);
+      mid("H",S,441,504,710.2,"Date"); mid("H",S,504,576,710.2,"Invoice #");
+      mid("T",S,441,504,687.85,IV.mdy(inv.date)); mid("T",S,504,576,687.85,inv.no);
+
+      [[54,301.55,"Bill To",inv.bill],[328.55,576,"Ship To",inv.ship]].forEach(([a,b,h,s]) => {
+        box(a,661.45,b,639); box(a,639,b,553.45); txt("H",S,a+12,647.2,h); block(a+3,s);
+      });
+
+      const top = [94.55,180,265.55,328.55,400.55,472.55,576];
+      [["P.O. No.",inv.po],["Terms",inv.terms],["Rep",inv.rep],["Ship Date",IV.mdy(inv.shipDate)],["Ship Via",inv.via],["Packing Slip #",inv.slip]].forEach(([h,s],i) => {
+        const a = top[i], b = top[i+1];
+        box(a,526.45,b,504); box(a,504,b,481.45); mid("H",S,a,b,512.2,h); mid("T",S,a,b,489.85,s);
+      });
+
+      const col = [36,117,333,414,495,576];
+      ["Item","Description","Qty","Rate","Amount"].forEach((h,i) => {
+        box(col[i],481.45,col[i+1],459); box(col[i],459,col[i+1],193.45); mid("H",S,col[i],col[i+1],467.2,h);
+      });
+      rows.slice(p*PER, (p+1)*PER).forEach((r,i) => {
+        const y = 448.95 - i*10.55;
+        txt("T",S,120,y,r.d);
+        if(r.item) txt("T",S,39,y,PDF.fit("T",S,r.item,75));
+        if(r.qty)  end("T",S,411,y,r.qty);
+        if(r.rate) end("T",S,492,y,r.rate);
+        if(r.amt){ end("T",S,567.6,y,r.amt); if(r.t) txt("T",S,567.6,y,"T"); }
+      });
+
+      box(36,193.45,378,162); txt("T",S,39,183.4,PDF.fit("T",S,c.message,330));
+      box(378,193.45,576,162); box(378,162,576,130.45); box(378,130.45,576,99);
+      txt("X",M,390,173.5,"Subtotal"); txt("X",M,390,141.95,"Sales Tax  (" + Number(inv.taxRate||0) + "%)"); txt("X",15.93,390,109.2,"Total");
+      if(lastPage){
+        end("T",S,567,170.3,"$" + num(sum.sub)); end("T",S,567,138.85,"$" + num(sum.tax)); end("T",S,567,107.3,"$" + num(sum.total));
+      } else end("T",S,567,107.3,"Continued");
+      PDF.wrap("T",M,c.footer,322).slice(0,7).forEach((l,i) => txt("T",M,43.55,144.8 - i*14.16,l));
+      if(pages > 1) end("T",S,576,60,"Page " + (p+1) + " of " + pages);
+      streams.push(o.join("\n"));
+    }
+
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Count " + pages + " /Kids [" + streams.map((_,i) => (8 + i*2) + " 0 R").join(" ") + "] >>"];
+    ["Times-Roman","Times-Bold","Helvetica","Helvetica-Bold"].forEach(f => objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding /WinAnsiEncoding >>"));
+    objs.push("<< /Title (" + PDF.ansi("Invoice " + (inv.no||"")).replace(/[\\()]/g,"\\$&") + ") /Producer (TN Info Tech Job Log) >>");
+    streams.forEach((s,i) => {
+      objs.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /T 3 0 R /B 4 0 R /H 5 0 R /X 6 0 R >> >> /Contents " + (9 + i*2) + " 0 R >>");
+      objs.push("<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream");
+    });
+    let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const at = [];
+    objs.forEach((b,i) => { at.push(out.length); out += (i+1) + " 0 obj\n" + b + "\nendobj\n"; });
+    const xref = out.length;
+    out += "xref\n0 " + (objs.length+1) + "\n0000000000 65535 f \n" + at.map(n => String(n).padStart(10,"0") + " 00000 n \n").join("")
+         + "trailer\n<< /Size " + (objs.length+1) + " /Root 1 0 R /Info 7 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    return PDF.raw(out);
+  },
+  raw(s){ const b = new Uint8Array(s.length); for(let i=0;i<s.length;i++) b[i] = s.charCodeAt(i); return b; }
+};
+
+Object.assign(UI, {
+  invEdit: null,      /* the invoice being worked on; survives switching tabs */
+
+  /* ---------- INVOICES: list ---------- */
+  vInv(v){
+    if(this.invEdit) return this.vInvEdit(v);
+    const c = IV.cfg(), jobs = IV.openJobs(), docs = IV.docs();
+    const waiting = docs.filter(d => d.status === "final" && !d.exportedAt);
+    const groups = new Map();
+    jobs.forEach(e => { const k = IV.key(e.client); if(!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+    const ready = [...groups.values()].map(list => {
+      list.sort((a,b)=> a.work_date.localeCompare(b.work_date));
+      return { client:list[0].client, list, first:list[0].work_date, last:list[list.length-1].work_date,
+               money:list.reduce((t,e)=> t + IV.qty(e.hours) * (RATE.of(e) || c.rate), 0) };
+    }).sort((a,b)=> b.last.localeCompare(a.last));
+
+    this.head("Invoices", "Turn logged jobs into a PDF invoice and a file QuickBooks can import.",
+      `<button class="btn" id="ivSetup">Setup</button>
+       <button class="btn dark" id="ivBlank" style="margin-left:8px">+ Blank Invoice</button>`);
+
+    const pill = d => d.status !== "final" ? `<span class="pill unbilled"><i></i>Draft</span>`
+      : d.exportedAt ? `<span class="pill billed"><i></i>Exported</span>`
+      : `<span class="pill partial"><i></i>Not in QuickBooks</span>`;
+
+    v.innerHTML = `
+      ${c.addr.trim() ? "" : `<div class="ivwarn mb"><b>One-time setup.</b> Add the company address, footer and QuickBooks names before the first invoice.
+        <button class="btn sm" id="ivSetup2">Open Setup</button></div>`}
+      <div class="panel mb">
+        <div class="panel-h"><h2>Ready to Invoice</h2><span class="hint" style="margin:0">${jobs.length} unbilled job${jobs.length===1?"":"s"}</span></div>
+        ${ready.length ? ready.map((g,i)=>`
+          <div class="blrow">
+            <div class="blmain">
+              <div class="bltitle">${esc(g.client)}</div>
+              <div class="blmeta">${g.list.length} job${g.list.length===1?"":"s"} · ${hFmt(g.list.reduce((t,e)=>t+Number(e.hours),0))}h logged · ${esc(D.dayLbl(g.first))}${g.first!==g.last?" – "+esc(D.dayLbl(g.last)):""}</div>
+            </div>
+            <div class="blamt tnum">${$m(g.money)}</div>
+            <div class="blact"><button class="btn sm accent" data-ivnew="${i}">Create Invoice</button></div>
+          </div>`).join("")
+        : `<div class="empty"><b>Nothing waiting</b>Unbilled jobs with no invoice number show up here.</div>`}
+      </div>
+      <div class="panel">
+        <div class="panel-h"><h2>Invoices</h2>
+          ${waiting.length ? `<button class="btn sm dark" id="ivAll">QuickBooks File for ${waiting.length} New</button>` : ""}</div>
+        ${docs.length ? docs.map(d=>`
+          <div class="blrow">
+            <div class="blmain">
+              <div class="bltitle"><span class="tnum">#${esc(d.no||"—")}</span> · ${esc(d.client||"No client")}</div>
+              <div class="blmeta">${esc(IV.mdy(d.date))}${d.author?" · by "+esc(d.author):""}</div>
+            </div>
+            ${pill(d)}
+            <div class="blamt tnum">${$m(IV.sums(d).total)}</div>
+            <div class="blact">
+              ${d.status==="final" ? `<button class="btn sm" data-ivpdf="${d.id}">PDF</button><button class="btn sm" data-ivqb="${d.id}">QuickBooks</button>` : ""}
+              <button class="btn sm ghost" data-ived="${d.id}">${d.status==="final"?"Edit":"Continue"}</button>
+              <button class="btn sm ghost" data-ivdel="${d.id}">Delete</button>
+            </div>
+          </div>`).join("")
+        : `<div class="empty"><b>No invoices yet</b>Create one from the jobs above.</div>`}
+      </div>`;
+
+    const on = (id,fn) => { const b = document.getElementById(id); if(b) b.onclick = fn; };
+    on("ivSetup", ()=> this.invSetup()); on("ivSetup2", ()=> this.invSetup());
+    on("ivBlank", ()=> this.pickClient(n => { this.invEdit = IV.draft(n, []); this.render(); }));
+    on("ivAll", ()=> this.invExport(waiting));
+    v.querySelectorAll("[data-ivnew]").forEach(b => b.onclick = ()=>{ const g = ready[b.dataset.ivnew]; this.invEdit = IV.draft(g.client, g.list); this.render(); window.scrollTo(0,0); });
+    v.querySelectorAll("[data-ivpdf]").forEach(b => b.onclick = ()=> this.invPreview(IV.doc(b.dataset.ivpdf)));
+    v.querySelectorAll("[data-ivqb]").forEach(b => b.onclick = ()=> this.invExport([IV.doc(b.dataset.ivqb)]));
+    v.querySelectorAll("[data-ived]").forEach(b => b.onclick = ()=>{ this.invEdit = IV.doc(b.dataset.ived); this.render(); window.scrollTo(0,0); });
+    v.querySelectorAll("[data-ivdel]").forEach(b => b.onclick = ()=> this.invDelete(IV.doc(b.dataset.ivdel)));
+  },
+
+  /* ---------- INVOICES: edit one ---------- */
+  vInvEdit(v){
+    const inv = this.invEdit, L = IV.lists(), c = IV.cfg();
+    const inList = !!IV.findCust(inv.qb);
+    const used = new Set(IV.entryIds(inv));
+    const more = IV.openJobs().filter(e => !used.has(e.id)).sort((a,b)=> (IV.key(b.client)===IV.key(inv.client)) - (IV.key(a.client)===IV.key(inv.client)) || b.work_date.localeCompare(a.work_date));
+
+    this.head((inv.id ? "Invoice " : "New Invoice ") + (inv.no ? "#" + inv.no : ""), inv.client,
+      `<button class="btn" id="ivBack">← All Invoices</button>`);
+
+    const inp = (f,label,extra) => `<div><label class="f" for="iv-${f}">${label}</label><input class="inp" id="iv-${f}" data-f="${f}" value="${esc(inv[f]==null?"":inv[f])}" autocomplete="off" ${extra||""}></div>`;
+    v.innerHTML = `
+      <div class="panel mb"><div class="panel-b">
+        <div class="ivgrid mb">
+          ${inp("no","Invoice #",'inputmode="numeric"')}
+          ${inp("date","Date",'type="date"')}
+          ${inp("qb","QuickBooks customer",'list="ivcust"')}
+        </div>
+        <datalist id="ivcust">${L.cust.map(x=>`<option value="${esc(x.n)}">`).join("")}</datalist>
+        <div class="hint mb" id="ivHint" style="margin-top:-8px">Next number after the highest one in this dashboard. Check it against QuickBooks.
+          ${!L.cust.length ? "The customer name must match QuickBooks exactly."
+            : inv.guess ? `<b style="color:#9a3a05">Customer is a best guess from your QuickBooks list. Check it.</b>`
+            : inList ? "Customer found in your QuickBooks list." : `<b style="color:#9a3a05">That customer isn't in your QuickBooks list, so QuickBooks would add a new one.</b>`}</div>
+        <div class="grid2 mb">
+          <div><label class="f" for="iv-bill">Bill To</label><textarea class="inp" id="iv-bill" data-f="bill" rows="4">${esc(inv.bill)}</textarea></div>
+          <div><label class="f" for="iv-ship">Ship To</label><textarea class="inp" id="iv-ship" data-f="ship" rows="4">${esc(inv.ship)}</textarea></div>
+        </div>
+        <div class="ivgrid six">
+          ${inp("po","P.O. No.")}${inp("terms","Terms",'list="ivterms"')}${inp("rep","Rep")}
+          ${inp("shipDate","Ship Date",'type="date"')}${inp("via","Ship Via")}${inp("slip","Packing Slip #")}
+        </div>
+        <datalist id="ivterms"><option value="Net 30"><option value="Net 45"><option value="Net 15"><option value="Due on receipt"></datalist>
+        <label class="ivchk mt"><input type="checkbox" id="ivExempt"${inv.exempt?" checked":""}> Tax exempt
+          <span class="hint" style="margin:0">Billing details and tax status are remembered for ${esc(inv.client || "this client")}.</span></label>
+      </div></div>
+
+      <div class="panel mb">
+        <div class="panel-h"><h2>Lines</h2><span style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn sm" data-ivadd="part">+ Part / Software</button>
+          <button class="btn sm" data-ivadd="labor">+ Labor</button>
+          <button class="btn sm" data-ivadd="note">+ Note</button></span></div>
+        <datalist id="ivitems">${L.items.filter(x=>!/TAX/.test(x.k)).map(x=>`<option value="${esc(x.n)}">`).join("")}</datalist>
+        ${inv.lines.map((l,i)=>{
+          const e = l.entryId ? DB.s.entries.find(x=>x.id===l.entryId) : null;
+          const risky = e && IV.SECRET.test(l.desc);
+          return `<div class="ivline" data-line="${i}">
+            <div class="ivdesc">
+              ${l.note ? "" : `<input class="inp" data-l="item" list="ivitems" value="${esc(l.item)}" placeholder="Item name" aria-label="Item" autocomplete="off"${l.entryId && c.laborItem ? " readonly" : ""}>`}
+              <textarea class="inp" data-l="desc" rows="${l.note?2:4}" aria-label="Description" placeholder="${l.note?"Printed on the invoice with no charge":"Description"}">${esc(l.desc)}</textarea>
+              ${e ? `<div class="ivlog">Logged${IV.key(e.client)!==IV.key(inv.client)?" for "+esc(e.client):""}: ${esc(e.notes)}<br><b>${hFmt(e.hours)}h logged</b>. Qty starts at whole hours, rounded down.</div>` : ""}
+              ${risky ? `<div class="ivflag">This looks like it has a password or code in it. Remove it before sending.</div>` : ""}
+            </div>
+            ${l.note ? `<div class="ivnums"></div>` : `<div class="ivnums">
+              <div><label class="f">Qty</label><input class="inp tnum" data-l="qty" type="number" step="0.5" min="0" value="${esc(l.qty)}" aria-label="Quantity"></div>
+              <div><label class="f">Rate</label><input class="inp tnum" data-l="rate" type="number" step="0.01" min="0" value="${esc(l.rate==null?"":l.rate)}" placeholder="0.00" aria-label="Rate"></div>
+              <label class="ivchk"><input type="checkbox" data-l="tax"${l.tax?" checked":""}${inv.exempt?" disabled":""}> Taxable</label>
+              <div class="ivamt tnum" data-amt="${i}"></div>
+            </div>`}
+            <button class="btn ghost sm" data-ivrm="${i}" title="${l.entryId?"Take this job off the invoice":"Remove line"}">Remove</button>
+          </div>`; }).join("") || `<div class="empty">No lines yet.</div>`}
+        ${more.length ? `<div class="ivmore"><select class="inp" id="ivMore"><option value="">+ Add another unbilled job…</option>
+          ${more.map(e=>`<option value="${e.id}">${esc(e.client)} · ${esc(D.dayLbl(e.work_date))} · ${hFmt(e.hours)}h · ${esc(e.notes.replace(/\s+/g," ").slice(0,60))}</option>`).join("")}</select></div>` : ""}
+        <div class="ivtot"><div>Subtotal<b class="tnum" id="ivSub"></b></div><div>Sales Tax (${Number(inv.taxRate)}%)<b class="tnum" id="ivTax"></b></div><div class="big">Total<b class="tnum" id="ivTot"></b></div></div>
+      </div>
+      <div class="ivbar"><span id="ivProb"></span>
+        <button class="btn" id="ivDraft">Save Draft</button>
+        <button class="btn" id="ivPrev">Preview PDF</button>
+        <button class="btn accent" id="ivDone">${inv.status==="final"?"Save Changes":"Finish Invoice"}</button></div>`;
+
+    const paint = () => {
+      const s = IV.sums(inv);
+      v.querySelectorAll("[data-amt]").forEach(el => {
+        const i = Number(el.dataset.amt), l = inv.lines[i];
+        el.innerHTML = IV.needsCost(l) ? `<span class="ivflag">Needs price</span>` : $m(s.amts[i]) + (l.tax && !inv.exempt ? " T" : "");
+      });
+      document.getElementById("ivSub").textContent = $m(s.sub);
+      document.getElementById("ivTax").textContent = $m(s.tax);
+      document.getElementById("ivTot").textContent = $m(s.total);
+      document.getElementById("ivProb").textContent = IV.problems(inv)[0] || "";
+    };
+    paint();
+
+    v.querySelectorAll("[data-f]").forEach(el => el.addEventListener("input", ()=>{ inv[el.dataset.f] = el.value; paint(); }));
+    /* choosing a known customer brings its billing details with it */
+    document.getElementById("iv-qb").addEventListener("change", ev => {
+      const q = IV.findCust(ev.target.value); inv.guess = false;
+      if(q){ inv.qb = q.n; if(q.b) inv.bill = q.b; if(q.s) inv.ship = q.s; if(q.t) inv.terms = q.t; inv.exempt = !!q.x; }
+      this.render();
+    });
+    document.getElementById("ivExempt").onchange = ev => { inv.exempt = ev.target.checked; this.render(); };
+    v.querySelectorAll("[data-line]").forEach(box => {
+      const l = inv.lines[Number(box.dataset.line)];
+      box.querySelectorAll("[data-l]").forEach(el => {
+        const f = el.dataset.l;
+        el.addEventListener(f === "tax" ? "change" : "input", ()=>{
+          l[f] = f === "tax" ? el.checked : (f === "qty" || f === "rate") ? (el.value === "" ? "" : Number(el.value)) : el.value;
+          paint();
+        });
+        if(f === "item") el.addEventListener("change", ()=>{
+          const it = L.items.find(x => IV.key(x.n) === IV.key(el.value)); if(!it) return;
+          l.item = it.n; if(!l.desc.trim()) l.desc = it.d || it.n;
+          if(l.rate === "" && Number(it.p)) l.rate = Number(it.p);
+          l.tax = !it.x; this.render();
+        });
+      });
+    });
+    v.querySelectorAll("[data-ivrm]").forEach(b => b.onclick = ()=>{ inv.lines.splice(Number(b.dataset.ivrm),1); this.render(); });
+    v.querySelectorAll("[data-ivadd]").forEach(b => b.onclick = ()=>{
+      const k = b.dataset.ivadd;
+      inv.lines.push(k === "note" ? { id:uuid(), note:true, desc:"" }
+        : k === "labor" ? { id:uuid(), item:c.laborItem || c.labor, desc:c.labor, qty:1, rate:c.rate, tax:true }
+        : { id:uuid(), item:"", desc:"", qty:1, rate:"", tax:true });
+      this.render();
+      const box = v.querySelector('[data-line="' + (inv.lines.length-1) + '"] .inp'); if(box) box.focus();
+    });
+    const add = document.getElementById("ivMore");
+    if(add) add.onchange = ()=>{ const e = DB.s.entries.find(x => x.id === add.value); if(e){ inv.lines.push(IV.jobLine(e)); this.render(); } };
+
+    document.getElementById("ivBack").onclick = ()=>{
+      const was = inv.id ? IV.doc(inv.id) : null;
+      if(JSON.stringify(was) !== JSON.stringify(inv) && !confirm("Leave without saving this invoice?")) return;
+      this.invEdit = null; this.render();
+    };
+    document.getElementById("ivDraft").onclick = ()=>{
+      /* a finished invoice keeps its status; saving mustn't un-bill its jobs */
+      if(inv.status === "final") return this.invFinish(inv);
+      IV.saveDoc(inv); this.invEdit = null; this.toast("Draft saved"); this.render();
+    };
+    if(inv.status === "final") document.getElementById("ivDraft").style.display = "none";
+    document.getElementById("ivPrev").onclick = ()=> this.invPreview(inv);
+    document.getElementById("ivDone").onclick = ()=> this.invFinish(inv);
+  },
+
+  invFinish(inv){
+    const p = IV.problems(inv);
+    if(p.length){ this.toast(p[0]); if(!IV.cfg().addr.trim()) this.invSetup(); return; }
+    const before = inv.id ? IV.entryIds(IV.doc(inv.id) || {}) : [], now = IV.entryIds(inv), s = IV.sums(inv);
+    if(inv.exportedAt && !confirm("This invoice was already exported to QuickBooks.\n\nChanges here don't reach QuickBooks on their own. Save anyway?")) return;
+    if(inv.lines.some(l => IV.SECRET.test(l.desc)) && !confirm("One of the lines looks like it has a password or code in it, and it will print on the invoice.\n\nFinish anyway?")) return;
+    inv.status = "final"; inv.no = String(inv.no).trim(); inv.guess = false;
+    IV.saveDoc(inv); IV.saveProfile(inv);
+    now.forEach(id => {
+      const amt = IV.r2(inv.lines.reduce((t,l,i)=> t + (l.entryId === id ? s.amts[i] : 0), 0));
+      DB.update(id, { billed:"billed", invoice_no:inv.no, amount_billed:amt });
+    });
+    before.filter(id => !now.includes(id)).forEach(id => DB.update(id, { billed:"unbilled", invoice_no:"", amount_billed:null }));
+    IV.file(IV.pdfName(inv), PDF.invoice(inv), "application/pdf");
+    this.invEdit = null; this.toast("Invoice #" + inv.no + " saved. PDF downloaded"); this.render(); window.scrollTo(0,0);
+  },
+
+  invDelete(d){
+    const ids = d.status === "final" ? IV.entryIds(d) : [];
+    if(!confirm("Delete invoice #" + (d.no||"draft") + " for " + d.client + "?" +
+      (ids.length ? "\n\n" + ids.length + " job" + (ids.length===1?" goes":"s go") + " back to Unbilled." : "") +
+      (d.exportedAt ? "\n\nIt was exported to QuickBooks. This doesn't remove it there." : ""))) return;
+    DB.removeSub(d.id);
+    ids.forEach(id => { const e = DB.s.entries.find(x => x.id === id); if(e && INV.of(e) === String(d.no)) DB.update(id, { billed:"unbilled", invoice_no:"", amount_billed:null }); });
+    this.toast("Invoice deleted"); this.render();
+  },
+
+  invPreview(inv){
+    const bytes = PDF.invoice(inv), url = URL.createObjectURL(new Blob([bytes], { type:"application/pdf" }));
+    this.modal("Invoice #" + (inv.no||"draft"), `<iframe class="ivpdf" title="Invoice preview" src="${url}"></iframe>`,
+      `<a class="btn" href="${url}" target="_blank" rel="noopener" style="text-decoration:none">Open in New Tab</a>
+       <button class="btn accent" id="ivDl">Download PDF</button>`);
+    document.querySelector("#mask .modal").classList.add("wide");
+    document.getElementById("ivDl").onclick = ()=> IV.file(IV.pdfName(inv), bytes, "application/pdf");
+  },
+
+  invExport(list){
+    const miss = IV.qbMissing();
+    if(miss.length){ this.toast("Finish the QuickBooks names in Setup first"); this.invSetup(); return; }
+    const noItem = list.find(d => d.lines.some(l => !l.note && !l.entryId && !String(l.item||"").trim()) || !String(d.qb||"").trim());
+    if(noItem){ this.toast("#" + noItem.no + " has a line with no item name, or no customer"); return; }
+    list = list.slice().sort((a,b)=> Number(a.no) - Number(b.no));
+    const again = list.filter(d => d.exportedAt);
+    if(again.length && !confirm("#" + again.map(d => d.no).join(", #") + " was already exported.\n\nImporting it twice puts a duplicate invoice in QuickBooks. Make the file anyway?")) return;
+    const L = IV.lists(), ask = [];
+    if(L.cust.length) list.forEach(d => { if(!IV.findCust(d.qb)) ask.push("Customer: " + d.qb); });
+    if(L.items.length) list.forEach(d => d.lines.forEach(l => { if(!l.note && !l.entryId && !L.items.some(x => IV.key(x.n) === IV.key(l.item))) ask.push("Item: " + l.item); }));
+    if(ask.length && !confirm("These aren't in the QuickBooks lists you loaded:\n\n" + [...new Set(ask)].join("\n") + "\n\nQuickBooks may add them as new. Make the file anyway?")) return;
+
+    IV.file(list.length === 1 ? "QuickBooks_Inv_" + list[0].no + ".iif" : "QuickBooks_Invoices_" + D.today() + ".iif", PDF.raw(IV.iif(list)), "application/octet-stream");
+    list.forEach(d => { d.exportedAt = new Date().toISOString(); IV.saveDoc(d); });
+    this.render();
+    this.modal("QuickBooks File Downloaded",
+      `<ol class="steps"><li>On the computer with QuickBooks Desktop, back up the company file.</li>
+        <li>Go to <b>File → Utilities → Import → IIF Files</b>.</li>
+        <li>Pick the file that just downloaded.</li>
+        <li>Open the new invoice${list.length===1?"":"s"} and check the total${list.length===1?"":"s"}: ${list.map(d => "#" + esc(d.no) + " " + $m(IV.sums(d).total)).join(", ")}.</li></ol>
+       <div class="hint">Import each file once. A second import makes duplicates.</div>`,
+      `<button class="btn accent" onclick="UI.closeModal()">Done</button>`);
+  },
+
+  /* ---------- INVOICES: setup ---------- */
+  invSetup(){
+    const c = IV.cfg(), L = IV.lists();
+    const inp = (f,label,ph,extra) => `<div><label class="f" for="is-${f}">${label}</label><input class="inp" id="is-${f}" data-s="${f}" value="${esc(c[f])}" placeholder="${esc(ph||"")}" autocomplete="off" ${extra||""}></div>`;
+    const accts = L.accts.length ? 'list="isaccts"' : "", items = L.items.length ? 'list="isitems"' : "";
+    this.modal("Invoice Setup", `
+      <div class="grid2 mb">
+        <div><label class="f" for="is-addr">Address under the logo</label><textarea class="inp" id="is-addr" data-s="addr" rows="3" placeholder="P.O. Box…&#10;Jackson, TN…">${esc(c.addr)}</textarea></div>
+        <div><label class="f" for="is-staff">Names on invoices</label><textarea class="inp" id="is-staff" data-s="staff" rows="3" placeholder="Trace = Full Name">${esc(c.staff)}</textarea></div>
+      </div>
+      <div class="mb"><label class="f" for="is-footer">Footer</label><textarea class="inp" id="is-footer" data-s="footer" rows="4" placeholder="Who to call with questions, and the late payment terms">${esc(c.footer)}</textarea></div>
+      <div class="ivgrid four mb">${inp("rate","Hourly rate","150",'type="number" step="1"')}${inp("taxRate","Sales tax %","9.75",'type="number" step="0.01"')}${inp("terms","Terms","Net 30")}${inp("rep","Rep","JH")}</div>
+
+      <h3 class="ivh">QuickBooks Desktop</h3>
+      <p class="hint mb">In QuickBooks: <b>File → Utilities → Export → Lists to IIF Files</b>. Tick Chart of Accounts, Customer List and Item List, save, then load the file here. It fills in the names below, plus every customer's billing address and tax status.</p>
+      <div class="mb"><label class="f" for="isFile">Load QuickBooks lists</label><input class="inp" type="file" id="isFile" accept=".iif,.IIF,text/plain" multiple>
+        <div class="hint" id="isInfo">${L.at ? L.cust.length + " customers and " + L.items.length + " items loaded " + esc(IV.mdy(L.at.slice(0,10))) : "Nothing loaded yet."}</div></div>
+      <div class="grid2">${inp("laborItem","Labor item","Exact item name",items)}${inp("income","Income account","Exact account name",accts)}
+        ${inp("ar","Accounts receivable account","Accounts Receivable",accts)}${inp("taxItem","Sales tax item","Exact item name",items)}
+        ${inp("taxAcct","Sales tax account","Sales Tax Payable",accts)}${inp("taxAgency","Sales tax agency","Vendor the tax is paid to")}</div>
+      <datalist id="isaccts">${L.accts.map(a=>`<option value="${esc(a.n)}">`).join("")}</datalist>
+      <datalist id="isitems">${L.items.map(a=>`<option value="${esc(a.n)}">`).join("")}</datalist>
+      <p class="hint">These have to match QuickBooks letter for letter. An account it doesn't recognize gets created as a new bank account.</p>`,
+      `<button class="btn" onclick="UI.closeModal()">Cancel</button><button class="btn accent" id="isSave">Save Setup</button>`);
+
+    const collect = () => { const o = IV.cfg(); document.querySelectorAll("#mBody [data-s]").forEach(el => { o[el.dataset.s] = el.type === "number" ? Number(el.value||0) : el.value.trim(); }); return o; };
+    document.getElementById("isSave").onclick = ()=>{ IV.saveCfg(collect()); this.closeModal(); this.toast("Setup saved"); this.render(); };
+    document.getElementById("isFile").onchange = async ev => {
+      const files = [...ev.target.files]; if(!files.length) return;
+      const got = { cust:[], items:[], accts:[] };
+      for(const f of files) IV.readLists(new TextDecoder("windows-1252").decode(await f.arrayBuffer()), got);
+      if(!got.cust.length && !got.items.length && !got.accts.length){ this.toast("No QuickBooks lists found in that file"); return; }
+      /* loading one list at a time keeps the others */
+      const keep = IV.lists(); ["cust","items","accts"].forEach(k => { if(!got[k].length) got[k] = keep[k]; });
+      got.at = D.today();
+      IV.write(IV.LISTS, IV.LISTS_ID, "", "QuickBooks lists", got);
+      IV.saveCfg(collect()); IV.adopt(got);
+      this.toast(got.cust.length + " customers, " + got.items.length + " items loaded"); this.render(); this.invSetup();
+    };
+  }
+});
 
 UI.boot();
 
@@ -5163,7 +5967,7 @@ async function checkBuild(){
     if(m && m[1] !== BUILD){
       /* never reload out from under someone who's mid-entry —
          wait until the form is empty or the work is saved */
-      if(UI.hasDraft()){
+      if(UI.hasDraft() || UI.invEdit){
         UI.updateWaiting = m[1];
         UI.showUpdateBar();
         return;
