@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#14161a">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="build" content="2026-12-27a">
+<meta name="build" content="2026-12-27b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Job Log">
@@ -5306,9 +5306,11 @@ const IV = {
   },
 
   /* ---- turning a logged job into invoice wording ---- */
-  /* past invoices bill whole hours, rounded down, and half an hour for anything
-     shorter (2.75h went out as 2). A couple of minutes short still counts. */
-  qty(h){ h = Number(h) || 0; return h ? Math.floor(h + 0.05) || 0.5 : 0; },
+  /* Hours already logged on a half-hour step were rounded by a person: keep them.
+     Raw clock time goes to whole hours, rounded down, or half an hour for anything
+     shorter, as past invoices did (2.75h went out as 2). A couple of minutes
+     short still counts. */
+  qty(h){ h = Number(h) || 0; return h * 2 % 1 === 0 ? h : Math.floor(h + 0.05) || 0.5; },
   staff(){
     const m = {};
     IV.cfg().staff.split("\n").forEach(l => { const p = l.split("="); if(p.length === 2) m[IV.key(p[0])] = p[1].trim(); });
@@ -5764,7 +5766,7 @@ Object.assign(UI, {
             <div class="ivdesc">
               ${l.note ? "" : `<input class="inp" data-l="item" list="ivitems" value="${esc(l.item)}" placeholder="Item name" aria-label="Item" autocomplete="off"${l.entryId && c.laborItem ? " readonly" : ""}>`}
               <textarea class="inp" data-l="desc" rows="${l.note?2:4}" aria-label="Description" placeholder="${l.note?"Printed on the invoice with no charge":"Description"}">${esc(l.desc)}</textarea>
-              ${e ? `<div class="ivlog">Logged${IV.key(e.client)!==IV.key(inv.client)?" for "+esc(e.client):""}: ${esc(e.notes)}<br><b>${hFmt(e.hours)}h logged</b>. Qty starts at whole hours, rounded down.</div>` : ""}
+              ${e ? `<div class="ivlog">Logged${IV.key(e.client)!==IV.key(inv.client)?" for "+esc(e.client):""}: ${esc(e.notes)}<br><b>${hFmt(e.hours)}h logged</b>${IV.qty(e.hours) === Number(e.hours) ? "" : ". Qty starts at " + hFmt(IV.qty(e.hours)) + ". Change it if that's not right."}</div>` : ""}
               ${risky ? `<div class="ivflag">This looks like it has a password or code in it. Remove it before sending.</div>` : ""}
             </div>
             ${l.note ? `<div class="ivnums"></div>` : `<div class="ivnums">
